@@ -26,7 +26,7 @@ struct TaskColumns: Equatable {
 
     init(rowWidth: CGFloat, showsOrigin: Bool) {
         // Enough for most titles two levels down, for most worktrees, and for most leases.
-        let title: CGFloat = 220, minOrigin: CGFloat = 124, usualLease: CGFloat = 120
+        let title: CGFloat = 228, minOrigin: CGFloat = 124, usualLease: CGFloat = 120
         let minLease = "host:compile".width, maxLease = "unnamed resource 01234567".width
         let rest = rowWidth - title - Self.time - 2 * Self.dividedSpacing
         guard showsOrigin else {

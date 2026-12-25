@@ -40,7 +40,7 @@ struct TaskColumnsTests {
             #expect(columns.origin ?? 0 >= last.origin ?? 0)
             if let origin = columns.origin {
                 let title = width - origin - columns.lease - TaskColumns.time - 3 * columns.spacing
-                #expect(title >= max(lastTitle, 219))
+                #expect(title >= max(lastTitle, 227))
                 lastTitle = title
             }
             last = columns
