@@ -13,9 +13,9 @@
   the time changes.
 - Pin the same AgentLease revision as AgentBuild, so both agree on the registry
   format.
-- Use `make build`, `make test`, `make app`, and `make run`. Compilation holds the
-  account-wide `host:compile` resource, and tests run under shared `host:test`
-  after it is released. `make test TEST_FILTER=name` narrows the run.
+- Use `make build`, `make test`, `make app`, and `make run`. They run under
+  the AgentLease kinds `compile` and `parallel-test`, so that they take turns with
+  other work on this Mac. `make test TEST_FILTER=name` narrows the run.
 - Test the observer against real leases. `Tests/LeaseFixture` takes them in a
   separate process and a temporary registry.
 - Target macOS 27 or later, use Swift tools 6.4 and Swift 6 language mode, and

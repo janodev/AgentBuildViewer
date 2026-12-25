@@ -4,8 +4,8 @@ INSTALL_DIR ?= /Applications
 
 # Wait for other builds on this Mac, and let them wait for this one.
 REGISTRY = $(if $(AGENTLEASE_COMPILE_HOME),AGENTLEASE_HOME="$(AGENTLEASE_COMPILE_HOME)",-u AGENTLEASE_HOME)
-COMPILE = env $(REGISTRY) agentlease run --resource host:compile --label 'Compile AgentBuildViewer' --
-TEST = env $(REGISTRY) agentlease run --shared-resource host:test --label 'Test AgentBuildViewer' --
+COMPILE = env $(REGISTRY) agentlease run --kind compile --label 'Compile AgentBuildViewer' --
+TEST = env $(REGISTRY) agentlease run --kind parallel-test --label 'Test AgentBuildViewer' --
 
 .PHONY: build test app run install
 
