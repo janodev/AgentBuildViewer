@@ -1,0 +1,21 @@
+#!/bin/bash
+# Packages the release build as an ad-hoc signed app.
+# Usage: Scripts/make-app <path/to/Name.app>
+set -euo pipefail
+app=$1
+cd "$(dirname "$0")/.."
+
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$(swift build --configuration release --show-bin-path)/AgentBuildViewer" "$app/Contents/MacOS/"
+cp Resources/Info.plist "$app/Contents/"
+
+# Info.plist already names the icon, so the keys actool suggests are not needed.
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+xcrun actool Resources/AppIcon.icon --compile "$app/Contents/Resources" --app-icon AppIcon \
+    --platform macosx --target-device mac --minimum-deployment-target 27.0 \
+    --output-partial-info-plist /dev/null >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
+
+codesign --force --sign - "$app"
+echo "Built $app"

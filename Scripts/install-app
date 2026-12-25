@@ -1,0 +1,13 @@
+#!/bin/bash
+# Copies a packaged app into a folder, replacing any earlier copy in one step.
+# Usage: Scripts/install-app <path/to/Name.app> <folder>
+set -euo pipefail
+app=$1
+target="$2/$(basename "$app")"
+staging="$2/.$(basename "$app").$$"
+trap 'rm -rf "$staging"' EXIT
+
+ditto "$app" "$staging"
+rm -rf "$target"
+mv "$staging" "$target"
+echo "Installed $target. If it was running, quit and reopen it to use the new version."

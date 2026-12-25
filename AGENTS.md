@@ -1,0 +1,22 @@
+# Development
+
+- Start with `Docs/design.md`.
+- The viewer only observes. Never take a lock, signal a process, or write to a
+  registry from the app, not even for an instant: a build started with
+  `--wait-seconds 0` fails if its lease is taken at that moment.
+- Decide whether a task is alive from the kernel, never from a run record or
+  lock metadata. Both outlive the tasks they describe.
+- Do not show queue positions or predict which task goes next. AgentLease has no
+  order.
+- Pin the same AgentLease revision as AgentBuild, so both agree on the registry
+  format.
+- Use `make build`, `make test`, `make app`, and `make run`. Compilation holds the
+  account-wide `host:compile` resource, and tests run under shared `host:test`
+  after it is released. `make test TEST_FILTER=name` narrows the run.
+- Test the observer against real leases. `Tests/LeaseFixture` takes them in a
+  separate process and a temporary registry.
+- Target macOS 27 or later, use Swift tools 6.4 and Swift 6 language mode, and
+  sort imports alphabetically. Use Apple Testing. Do not run SwiftFormat or
+  SwiftLint.
+- Use OKF metadata for documentation in `Docs`. Keep README.md free of
+  frontmatter.
