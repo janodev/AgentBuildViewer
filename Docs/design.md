@@ -23,6 +23,8 @@ for one:
 - Records outlive their tasks. `agentlease exec` leaves its record at
   `handoffPrepared` forever, and a killed run keeps its last
   state.
+- Wait records say since when a process waits, but a killed process leaves its own
+  behind, and tools built with an older AgentLease write none.
 - A lock file describes its last exclusive owner, who may be long gone. Shared
   owners do not write to it.
 
@@ -58,13 +60,15 @@ That task can be in the way of others through the leases it already has.
 
 Once the kernel says that a task is alive, the registry describes it. The title is
 the label of its run record or of its first exclusive lease, and otherwise its
-command. Resource names come from the same files. A resource that only adapters
-have shared has no recorded name, and shows the start of its digest.
+command. Resource names come from the same files and from wait records. A resource
+that only adapters have shared, and nobody waited for, has no recorded name, and shows
+the start of its digest.
 
-A queued task that holds nothing yet has been waiting since its run record says it
-started. An executing one has been running since it got its last exclusive lease or
-started its command, whichever came later. Without such evidence the viewer uses the
-moment it first saw the task. If the task was there before the viewer, the time has a
+A queued task has been waiting since its wait record says so. Without one, a task that
+holds nothing yet has been waiting since its run record says it started. An executing
+one has been running since it got its last exclusive lease or started its command,
+whichever came later. Without such evidence the viewer uses the moment it first saw the
+task. If the task was there before the viewer, the time has a
 `≥`, and a shared lease counts from the last change of its lock file.
 
 ## Cost

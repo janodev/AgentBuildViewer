@@ -27,6 +27,20 @@ final class TestRegistry: Sendable {
             termination: nil, failure: nil
         ), named: "\(runID).json")
     }
+
+    /// Returns the path of the record.
+    func publishWait(pid: pid_t, startedAt: Date, resource: String = "test:a") throws -> String {
+        let folder = root + "/" + WaitRecord.directoryName
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let path = "\(folder)/\(UUID().uuidString).json"
+        let record = WaitRecord(
+            coordinatorPID: pid,
+            resourceLeases: try ResourceSet(exclusive: [resource], shared: []).leases,
+            startedAt: Date.ISO8601FormatStyle(includingFractionalSeconds: true).format(startedAt)
+        )
+        try JSONEncoder().encode(record).write(to: URL(filePath: path), options: .atomic)
+        return path
+    }
 }
 
 /// A separate process that takes real leases and keeps them until it is released.

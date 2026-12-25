@@ -13,7 +13,7 @@ when it is released, any of them can take it.
   leaves the app in the menu bar.
 - The gray text after a title is the worktree, preceded by the project if the title does
   not name it. **View > Show Worktrees** hides both.
-- `≥ 4 min` means that the task was there before the viewer.
+- `≥ 4 min` means that the task was there before the viewer, and nothing says since when.
 - A red triangle marks a task that ended while a process it started, named beside it,
   still holds the lease.
 

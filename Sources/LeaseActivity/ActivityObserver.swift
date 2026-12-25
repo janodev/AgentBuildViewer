@@ -23,6 +23,7 @@ public actor ActivityObserver {
     private var records: [String: RunRecordIndex] = [:]
     private var systemProcesses = SystemProcesses()
     private var timeline = PhaseTimeline()
+    private var waits: [String: WaitRecordIndex] = [:]
 
     public init(watching isWatched: @escaping @Sendable (_ registry: String) -> Bool) {
         self.isWatched = isWatched
@@ -74,6 +75,8 @@ public actor ActivityObserver {
         let directory: String?
         let project: Project?
         let record: RunRecordIndex.Entry?
+        /// When the current wait began, if the registry says so.
+        let waitingSince: Date?
         /// The process that took the leases, if it is gone and `pid` is something it started.
         let departedCoordinator: pid_t?
     }
@@ -82,6 +85,7 @@ public actor ActivityObserver {
         let digests = Set(claim.held.union(claim.waiting).map(\.digest))
         let record = Set(claim.held.union(claim.waiting).map(\.registry)).lazy
             .compactMap { self.records[$0]?.entry(for: process, digests: digests) }.first
+        let waitingSince = claim.waiting.compactMap { waits[$0.registry]?.start(for: process, digests: [$0.digest]) }.min()
         let owners = claim.held.compactMap { locks[$0]?.owner }
         let arguments = CommandText.requested(Kernel.arguments(of: process.pid))
         let directory = record?.record.workingDirectory ?? Kernel.workingDirectory(of: process.pid)
@@ -97,6 +101,7 @@ public actor ActivityObserver {
             directory: directory,
             project: project,
             record: record,
+            waitingSince: waitingSince,
             departedCoordinator: coordinators.first { $0 != process.pid && Kernel.process($0) == nil }
         )
     }
@@ -135,9 +140,10 @@ public actor ActivityObserver {
         _ id: ProcessIdentity, _ draft: Draft, locks: [LockID: LockObservation], now: Date
     ) -> PhaseStart {
         guard draft.claim.waiting.isEmpty else {
-            // Only a task that holds nothing yet has been waiting since it asked to run.
+            // Without a wait record, only a task that holds nothing yet is known to have waited since it
+            // asked to run.
             let asked = draft.claim.held.isEmpty ? draft.record?.startedAt : nil
-            let evidence = asked.map { PhaseStart(date: $0, isExact: true) }
+            let evidence = (draft.waitingSince ?? asked).map { PhaseStart(date: $0, isExact: true) }
             return timeline.start(of: id, phase: .queued, evidence: evidence, now: now)
         }
         // The later of getting its last exclusive lease and starting its command is when
@@ -162,12 +168,17 @@ public actor ActivityObserver {
         of registries: Set<String>, claims: [pid_t: Claim], processes: [pid_t: ProcessNode], livePIDs: Set<pid_t>
     ) {
         records = records.filter { registries.contains($0.key) }
+        waits = waits.filter { registries.contains($0.key) }
         guard let earliest = claims.keys.compactMap({ processes[$0]?.identity.startedAt }).min() else { return }
         for registry in registries {
             var index = records[registry] ?? RunRecordIndex(registry: registry)
             index.refresh(since: earliest, livePIDs: livePIDs)
             names.learn(index.resourceNames)
             records[registry] = index
+            var waits = waits[registry] ?? WaitRecordIndex(registry: registry)
+            waits.refresh()
+            names.learn(waits.resourceNames)
+            self.waits[registry] = waits
         }
     }
 

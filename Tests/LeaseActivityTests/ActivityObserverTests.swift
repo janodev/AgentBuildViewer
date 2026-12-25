@@ -51,6 +51,28 @@ struct ActivityObserverTests {
         #expect(task.phaseStart.date <= ready)
     }
 
+    @Test func aWaitRecordSaysHowLongAnAdapterHasWaited() async throws {
+        let holder = try LeaseFixture(registry, "Holder", "+test:b")
+        _ = try await holder.line("acquired")
+        // It gets the first of its leases, and publishes no run record, as adapters do not.
+        let adapter = try LeaseFixture(registry, "Adapter", "+test:a", "+test:b")
+        _ = try await adapter.line("ready")
+        let waits = registry.root + "/" + WaitRecord.directoryName
+        let deadline = ContinuousClock.now + .seconds(15)
+        while (try? FileManager.default.contentsOfDirectory(atPath: waits))?.contains(where: { $0.hasSuffix(".json") }) != true {
+            try #require(ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let recorded = Date()
+        try await Task.sleep(for: .milliseconds(200))
+
+        // The viewer starts late, and still knows that the wait began earlier.
+        let task = try #require(try await observer.observe { $0.queued.count == 1 }.queued.first)
+        #expect(task.leases.filter(\.isHeld).map(\.name) == ["test:a"])
+        #expect(task.phaseStart.isExact)
+        #expect(task.phaseStart.date <= recorded)
+    }
+
     @Test func sharedOwnersExecuteTogetherAndBlockAnExclusiveTask() async throws {
         let owners = try ["One", "Two"].map { try LeaseFixture(registry, $0, "--record", "-test:a") }
         for owner in owners { _ = try await owner.line("acquired") }
