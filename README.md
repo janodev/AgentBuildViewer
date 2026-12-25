@@ -11,6 +11,8 @@ when it is released, any of them can take it.
 
 - The number beside the menu bar icon counts the tasks that wait. Closing the window
   leaves the app in the menu bar.
+- The gray text after a title is the worktree, preceded by the project if the title does
+  not name it. **View > Show Worktrees** hides both.
 - `≥ 4 min` means that the task was there before the viewer.
 - A red triangle marks a task that ended while a process it started, named beside it,
   still holds the lease.

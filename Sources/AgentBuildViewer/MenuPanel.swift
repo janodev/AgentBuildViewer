@@ -22,8 +22,12 @@ struct MenuBarLabel: View {
 
 /// What the menu bar icon opens: the same table as the window, and the way to it.
 struct MenuPanel: View {
+    private static let width: CGFloat = 440
+    private static let margin = 6 + TaskButton.margin
+
     let activity: Activity
     @Binding var selection: AgentTask.ID?
+    let showsOrigin: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @State private var tasksHeight: CGFloat = 0
@@ -45,10 +49,10 @@ struct MenuPanel: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.supporting)
-            .padding(.horizontal, 6 + TaskButton.margin)
+            .padding(.horizontal, Self.margin)
             .padding(.vertical, 10)
         }
-        .frame(width: 440)
+        .frame(width: Self.width)
         // The panel is glass, and over some desktops not even white text is readable on it. SwiftUI's
         // background style would make that worse: on glass it brightens in dark mode.
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.6), ignoresSafeAreaEdges: .all)
@@ -63,7 +67,7 @@ struct MenuPanel: View {
                     .foregroundStyle(.supporting)
                     .padding(.vertical, 4)
             }
-            TaskRows(activity: activity) { task, row in
+            TaskRows(activity: activity, width: Self.width - 2 * Self.margin, showsOrigin: showsOrigin) { task, row in
                 TaskButton(row: row) {
                     selection = task.id
                     showWindow()
@@ -72,7 +76,7 @@ struct MenuPanel: View {
                 .padding(.horizontal, -TaskButton.margin)
             }
         }
-        .padding(.horizontal, 6 + TaskButton.margin)
+        .padding(.horizontal, Self.margin)
         .padding(.vertical, 8)
     }
 

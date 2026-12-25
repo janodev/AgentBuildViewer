@@ -1,43 +1,52 @@
-import AppKit
 import LeaseActivity
 import SwiftUI
 
 /// The rows of the table.
 struct TaskRows<Row: View>: View {
     let activity: Activity
+    let width: CGFloat
+    let showsOrigin: Bool
     /// Turns a row into something to select or to click.
     @ViewBuilder let row: (AgentTask, TaskRow) -> Row
 
     var body: some View {
+        let columns = TaskColumns(rowWidth: width, showsOrigin: showsOrigin)
         ForEach(activity.lines) { line in
-            row(line.task, TaskRow(line: line, activity: activity))
+            row(line.task, TaskRow(line: line, activity: activity, columns: columns, showsOrigin: showsOrigin))
         }
     }
 }
 
-/// One task: what it is, the lease it uses or waits for, and for how long.
+/// One task: what it is, where it runs, the lease it uses or waits for, and for how long.
 struct TaskRow: View {
     let line: TaskLine
     let activity: Activity
+    let columns: TaskColumns
+    let showsOrigin: Bool
 
     private var task: AgentTask { line.task }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: TaskColumns.spacing) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if line.nesting.isEmpty { PhaseMark(phase: task.phase) }
                 name
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // Fixed widths, so that neither a long lease nor the time going by moves a column.
+            if let width = columns.origin {
+                Text(task.origin ?? "")
+                    .foregroundStyle(.supporting)
+                    .frame(width: line.lease == nil ? width + TaskColumns.spacing + columns.lease : width, alignment: .leading)
+            }
             if let lease = line.lease {
                 Text(lease)
                     .truncationMode(.middle)
                     .foregroundStyle(.supporting)
-                    .frame(width: "host:compile".width, alignment: .leading)
+                    .frame(width: columns.lease, alignment: .leading)
             }
             ElapsedTime(start: task.phaseStart)
-                .frame(width: "≥ 599 min".width, alignment: .trailing)
+                .frame(width: TaskColumns.time, alignment: .trailing)
         }
         .lineLimit(1)
         .padding(.leading, CGFloat(line.nesting.count) * Connector.step)
@@ -54,7 +63,7 @@ struct TaskRow: View {
     /// One text, so that the title is the last part to be cut.
     private var name: Text {
         let title = Text(task.title).fontWeight(task.phase == .queued ? .regular : .semibold)
-        let rest = [task.origin, line.note].compactMap(\.self)
+        let rest = [showsOrigin && columns.origin == nil ? task.origin : nil, line.note].compactMap(\.self)
         return rest.isEmpty ? title : Text("\(title)  \(Text(rest.joined(separator: "  ")).foregroundStyle(.supporting))")
     }
 }
@@ -117,12 +126,4 @@ extension ShapeStyle where Self == Color {
     /// For text that explains the rest and still has to be read. The system's secondary color falls
     /// to a contrast of 3:1 on the panel.
     static var supporting: Color { .primary.opacity(0.7) }
-}
-
-private extension String {
-    var width: CGFloat {
-        let size = NSFont.preferredFont(forTextStyle: .body).pointSize
-        let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .regular)
-        return (self as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
-    }
 }

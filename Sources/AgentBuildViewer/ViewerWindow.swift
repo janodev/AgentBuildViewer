@@ -5,10 +5,13 @@ import SwiftUI
 /// The main window: every task, and the details of the selected one.
 struct ViewerWindow: View {
     static let id = "main"
+    /// What the list adds on both sides of a row.
+    private static let margins: CGFloat = 32
 
     /// Nil until the first observation finishes.
     let activity: Activity?
     @Binding var selection: AgentTask.ID?
+    let showsOrigin: Bool
     /// The selected task as last seen, so that its details do not disappear with it.
     @State private var lastSeen: AgentTask?
     @State private var tableWidth: CGFloat = 460
@@ -21,7 +24,7 @@ struct ViewerWindow: View {
             table
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
                 // The window grows and shrinks with the details, and the table stays as it is.
-                .frame(minWidth: showsDetails ? tableWidth : 380, maxWidth: isResizable && !showsDetails ? 560 : tableWidth)
+                .frame(minWidth: showsDetails ? tableWidth : 380, maxWidth: isResizable && !showsDetails ? TaskColumns.maxRowWidth + Self.margins : tableWidth)
             if showsDetails {
                 Divider()
                 details.frame(minWidth: 320, maxWidth: .infinity)
@@ -59,7 +62,7 @@ struct ViewerWindow: View {
         ScrollViewReader { proxy in
             List(selection: $selection) {
                 if let activity {
-                    TaskRows(activity: activity) { task, row in row.tag(task.id) }
+                    TaskRows(activity: activity, width: tableWidth - Self.margins, showsOrigin: showsOrigin) { task, row in row.tag(task.id) }
                         .listRowSeparator(.hidden)
                         .listRowInsets(.vertical, 0)
                 }

@@ -88,8 +88,10 @@ from the one that has been running longest, and says how many more there are.
 
 Nothing moves unless a task starts, ends, or gets a lease:
 
-- Columns have a fixed width. A time has one unit and at most three digits, and a
-  long lease name is cut in the middle.
+- The width of the columns depends only on that of the window. A time has one unit and
+  at most three digits, and a lease name that does not fit is cut in the middle.
+- Project and worktree follow the title, and get a column of their own once the window
+  has room for it. **View > Show Worktrees** hides them.
 - Every task takes one line.
 - The table has no scroll bar, which would take room from the columns.
 - Rows are not animated. When one task followed another, the whole list slid.
