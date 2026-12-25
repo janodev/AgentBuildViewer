@@ -27,7 +27,7 @@ struct TaskRow: View {
     private var task: AgentTask { line.task }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: TaskColumns.spacing) {
+        HStack(alignment: .firstTextBaseline, spacing: columns.spacing) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if line.nesting.isEmpty { PhaseMark(phase: task.phase) }
                 name
@@ -37,9 +37,9 @@ struct TaskRow: View {
             if let width = columns.origin {
                 Text(task.origin ?? "")
                     .foregroundStyle(.supporting)
-                    .frame(width: line.lease == nil ? width + TaskColumns.spacing + columns.lease : width, alignment: .leading)
+                    .frame(width: width, alignment: .leading)
             }
-            if let lease = line.lease {
+            if let lease = line.lease ?? (columns.isDivided ? "" : nil) {
                 Text(lease)
                     .truncationMode(.middle)
                     .foregroundStyle(.supporting)
@@ -54,6 +54,8 @@ struct TaskRow: View {
         .background {
             Connector(nesting: line.nesting, isBlocking: line.isBlocking)
                 .stroke(Color.primary.opacity(0.35), lineWidth: 1)
+            ColumnDividers(columns: columns)
+                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(activity.spokenDescription(of: task))
@@ -82,6 +84,22 @@ struct PhaseMark: View {
         }
         .frame(width: 16)
         .accessibilityHidden(true)
+    }
+}
+
+/// The lines between columns. Each row draws its part, over its whole height.
+struct ColumnDividers: Shape {
+    let columns: TaskColumns
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            for distance in columns.dividers {
+                // Half points put a line of one point exactly on the pixels.
+                let x = (rect.maxX - distance).rounded(.down) + 0.5
+                path.move(to: CGPoint(x: x, y: rect.minY))
+                path.addLine(to: CGPoint(x: x, y: rect.maxY))
+            }
+        }
     }
 }
 

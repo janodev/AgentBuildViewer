@@ -96,6 +96,8 @@ Nothing moves unless a task starts, ends, or gets a lease:
   at most three digits, and a lease name that does not fit is cut in the middle.
 - Project and worktree follow the title, and get a column of their own once the window
   has room for it. **View > Show Worktrees** hides them.
+- Lines divide the columns once every text can keep to its own. In a narrower window a
+  title goes on where a row has no lease.
 - Every task takes one line.
 - The table has no scroll bar, which would take room from the columns.
 - Rows are not animated. When one task followed another, the whole list slid.
