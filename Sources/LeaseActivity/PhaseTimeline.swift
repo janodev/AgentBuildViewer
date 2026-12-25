@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Remembers when each task entered its current phase.
@@ -7,6 +8,13 @@ import Foundation
 struct PhaseTimeline {
     private var phases: [ProcessIdentity: (phase: AgentTask.Phase, start: PhaseStart)] = [:]
     private var lastObservation: Date?
+
+    /// The task that `pid` was running at the last observation.
+    func task(of pid: pid_t) -> ProcessIdentity? {
+        phases.keys.first { $0.pid == pid }
+    }
+
+    func knows(_ task: ProcessIdentity) -> Bool { phases[task] != nil }
 
     /// - Parameter evidence: What the registry says about when the phase began.
     mutating func start(

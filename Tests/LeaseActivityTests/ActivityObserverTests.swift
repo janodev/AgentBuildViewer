@@ -7,11 +7,13 @@ import Testing
 /// These run against real leases held by other processes, because the observer rests on kernel
 /// behavior that a stand-in would only assume.
 struct ActivityObserverTests {
-    private let observer = ActivityObserver()
+    private let observer: ActivityObserver
     private let registry: TestRegistry
 
     init() throws {
         registry = try TestRegistry()
+        // Other builds may be running on this Mac at the same time.
+        observer = ActivityObserver { [root = registry.root] in $0 == root }
     }
 
     @Test func anAdapterThatPublishesNoRecordIsQueuedBehindTheTaskHoldingItsLease() async throws {
@@ -19,14 +21,16 @@ struct ActivityObserverTests {
         _ = try await first.line("acquired")
         let second = try LeaseFixture(registry, "Second", "+test:a")
 
-        let waiting = try await observer.observe(registry) { $0.queued.count == 1 }
+        let waiting = try await observer.observe { $0.queued.count == 1 }
+        let holder = try #require(waiting.executing.first)
         #expect(waiting.executing.map(\.title) == ["First"])
         #expect(waiting.queued.first?.blockingLease?.name == "test:a")
-        #expect(waiting.queued.first?.blockingLease?.holders == ["First"])
+        #expect(waiting.queued.first?.blockingLease?.holders == [holder.id])
+        #expect(waiting.waiting(for: holder) == waiting.queued)
 
         first.release()
         _ = try await second.line("acquired")
-        let promoted = try await observer.observe(registry) { $0.queued.isEmpty && $0.executing.count == 1 }
+        let promoted = try await observer.observe { $0.queued.isEmpty && $0.executing.count == 1 }
         #expect(promoted.executing.map(\.title) == ["Second"])
         #expect(promoted.executing.first?.id == waiting.queued.first?.id)
     }
@@ -40,7 +44,7 @@ struct ActivityObserverTests {
         try await Task.sleep(for: .milliseconds(200))
 
         // The viewer starts late, and still knows that the wait began earlier.
-        let task = try #require(try await observer.observe(registry) { $0.queued.count == 1 }.queued.first)
+        let task = try #require(try await observer.observe { $0.queued.count == 1 }.queued.first)
         #expect(task.title == "Waiter")
         #expect(task.runID != nil)
         #expect(task.phaseStart.isExact)
@@ -53,24 +57,34 @@ struct ActivityObserverTests {
         let exclusive = try LeaseFixture(registry, "Exclusive", "+test:a")
         _ = try await exclusive.line("ready")
 
-        let activity = try await observer.observe(registry) { $0.executing.count == 2 && $0.queued.count == 1 }
+        let activity = try await observer.observe { $0.executing.count == 2 && $0.queued.count == 1 }
         #expect(Set(activity.executing.map(\.title)) == ["One", "Two"])
-        #expect(activity.queued.first?.blockingLease?.holders == ["One", "Two"])
+        #expect(activity.queued.first?.blockingLease?.holders.count == 2)
+        #expect(activity.executing.allSatisfy { activity.waiting(for: $0) == activity.queued })
         #expect(activity.queued.first?.blockingLease?.mode == .shared)
     }
 
-    @Test func aKilledTaskWhoseChildKeepsTheLeaseIsStillReported() async throws {
+    @Test func aKilledTaskWhoseChildKeepsTheLeaseHasEndedWithoutReleasingIt() async throws {
         let build = try LeaseFixture(registry, "Build", "--with-child", "+test:a")
         _ = try await build.line("acquired")
         // The child holds the lease as well, but it is part of the same task.
-        let running = try await observer.observe(registry) { !$0.isIdle }
-        #expect(running.executing.map(\.id.pid) == [build.pid])
-        #expect(running.executing.first?.coordinatorExited == false)
+        let running = try #require(try await observer.observe { !$0.isIdle }.tasks.first)
+        #expect(running.pid == build.pid)
 
         build.kill()
-        let orphaned = try await observer.observe(registry) { $0.executing.first.map { $0.id.pid != build.pid } ?? false }
-        #expect(orphaned.executing.map(\.title) == ["Build"])
-        #expect(orphaned.executing.first?.coordinatorExited == true)
+        let killed = Date()
+        // An interrupted build may only need a moment to stop, so nothing is wrong at first.
+        let stopping = try #require(try await observer.observe { $0.tasks.first.map { $0.pid != build.pid } ?? true }.tasks.first)
+        #expect(stopping.phase == .executing)
+        #expect(stopping.phaseStart == running.phaseStart)
+
+        let left = try #require(try await observer.observe { !$0.ended.isEmpty }.tasks.first)
+        #expect(left.id == running.id)
+        #expect(left.title == "Build")
+        #expect(left.pid == stopping.pid)
+        #expect(left.executable == "cat")
+        #expect(left.phaseStart.isExact)
+        #expect(abs(left.phaseStart.date.timeIntervalSince(killed)) < 1)
     }
 
     @Test func askingWhoHoldsALockNeverMakesAnImmediateAcquisitionFail() async throws {

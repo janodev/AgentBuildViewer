@@ -4,26 +4,35 @@ import Foundation
 
 /// Reports which AgentLease tasks are executing and which are queued.
 ///
-/// Run records alone cannot answer that. Adapters take leases through `AgentBuildCore` without
-/// publishing one, and old records keep claiming to be active. The open descriptors of live
-/// processes are the evidence here, and records and lock metadata only add names and times.
+/// Run records alone cannot answer that. Adapters publish none, and old records keep claiming to be
+/// active. The open descriptors of live processes are the evidence here, and records and lock
+/// metadata only add names and times.
 ///
-/// Observing never takes a lock, so it cannot delay a build. It covers every registry in use,
-/// because lock files are recognized by their path rather than by a configured location.
+/// Observing never takes a lock, so it cannot delay a build. It finds every registry in use, because
+/// lock files are recognized by their path rather than by a configured location.
 public actor ActivityObserver {
+    /// An interrupted build needs a moment to stop everything it started. One that takes longer than
+    /// this has left something behind.
+    private static let shutdownTime: TimeInterval = 5
+
+    private let isWatched: @Sendable (_ registry: String) -> Bool
+    /// When each coordinator that left something behind was first missed.
+    private var departures: [ProcessIdentity: PhaseStart] = [:]
     private var names = ResourceNames()
     private var projects: [String: Project] = [:]
     private var records: [String: RunRecordIndex] = [:]
     private var systemProcesses = SystemProcesses()
     private var timeline = PhaseTimeline()
 
-    public init() {}
+    public init(watching isWatched: @escaping @Sendable (_ registry: String) -> Bool) {
+        self.isWatched = isWatched
+    }
 
     public func observe() -> Activity {
         let now = Date()
         let livePIDs = Set(Kernel.userProcessIDs())
         let candidates = Kernel.lockReferences(of: systemProcesses.removed(from: livePIDs))
-        let registries = Set(candidates.map(\.lock.registry)).filter(Self.isRegistry)
+        let registries = Set(candidates.map(\.lock.registry)).filter { isWatched($0) && Self.isRegistry($0) }
         let references = candidates.filter { registries.contains($0.lock.registry) }
         let processes = Self.processes(of: references)
         let locks = Set(references.map(\.lock)).reduce(into: [:]) { $0[$1] = LockObservation(reading: $1) }
@@ -32,98 +41,112 @@ public actor ActivityObserver {
         refreshRecords(of: registries, claims: claims, processes: processes, livePIDs: livePIDs)
         names.learn(locks.values.compactMap(\.metadata?.resourceName))
 
-        let drafts = claims.compactMap { pid, claim in
-            processes[pid].map { draft($0.identity, claim: claim, locks: locks) }
+        var drafts: [ProcessIdentity: Draft] = [:]
+        for (pid, claim) in claims.sorted(by: { $0.key < $1.key }) {
+            guard let process = processes[pid]?.identity else { continue }
+            let draft = draft(process, claim: claim, locks: locks)
+            var id = process
+            // What is left of a build is still the same task. If several processes are left, with
+            // different leases, only one of them can take its place.
+            if !timeline.knows(process), let build = draft.departedCoordinator.flatMap(timeline.task(of:)),
+               drafts[build] == nil { id = build }
+            drafts[id] = draft
         }
-        let holders = drafts.reduce(into: [LockID: [Draft]]()) { result, draft in
-            for lock in draft.claim.held { result[lock, default: []].append(draft) }
+        departures = drafts.filter { $0.value.departedCoordinator != nil }.reduce(into: [:]) { result, entry in
+            result[entry.key] = departures[entry.key] ?? PhaseStart(date: now, isExact: timeline.knows(entry.key))
         }
-        let tasks = drafts.map { task($0, locks: locks, holders: holders, now: now) }
+        let holders = drafts.reduce(into: [LockID: [ProcessIdentity]]()) { result, entry in
+            for lock in entry.value.claim.held { result[lock, default: []].append(entry.key) }
+        }
+        let tasks = drafts.map { task($0, $1, locks: locks, holders: holders, now: now) }
         timeline.finishObservation(of: tasks.map(\.id), now: now)
-
-        let sorted = tasks.sorted { ($0.phaseStart.date, $0.id.pid) < ($1.phaseStart.date, $1.id.pid) }
-        return Activity(executing: sorted.filter { $0.phase == .executing }, queued: sorted.filter { $0.phase == .queued })
+        return Activity(tasks: tasks.sorted { ($0.phaseStart.date, $0.id.pid) < ($1.phaseStart.date, $1.id.pid) })
     }
 
     // MARK: - Describing tasks
 
     /// What is known about a task before looking at the others.
     private struct Draft {
-        let id: ProcessIdentity
+        let pid: pid_t
         let claim: Claim
         let title: String
-        let command: String
+        let arguments: [String]
         let directory: String?
+        let project: Project?
         let record: RunRecordIndex.Entry?
-        let coordinatorExited: Bool
-
-        var phase: AgentTask.Phase { claim.waiting.isEmpty ? .executing : .queued }
+        /// The process that took the leases, if it is gone and `pid` is something it started.
+        let departedCoordinator: pid_t?
     }
 
-    private func draft(_ id: ProcessIdentity, claim: Claim, locks: [LockID: LockObservation]) -> Draft {
+    private func draft(_ process: ProcessIdentity, claim: Claim, locks: [LockID: LockObservation]) -> Draft {
         let digests = Set(claim.held.union(claim.waiting).map(\.digest))
         let record = Set(claim.held.union(claim.waiting).map(\.registry)).lazy
-            .compactMap { self.records[$0]?.entry(for: id, digests: digests) }.first
+            .compactMap { self.records[$0]?.entry(for: process, digests: digests) }.first
         let owners = claim.held.compactMap { locks[$0]?.owner }
-        let arguments = Kernel.arguments(of: id.pid)
-        let requested = CommandText.requested(arguments)
+        let arguments = CommandText.requested(Kernel.arguments(of: process.pid))
+        let directory = record?.record.workingDirectory ?? Kernel.workingDirectory(of: process.pid)
+        let project = directory.flatMap(project(at:))
         // An adapter labels each phase it runs. The label of its first lease describes the whole task.
         let label = record?.record.label ?? owners.min { $0.acquiredAt < $1.acquiredAt }?.label
         let coordinators = owners.map(\.coordinatorPID) + [record?.record.coordinatorPID].compactMap(\.self)
         return Draft(
-            id: id,
+            pid: process.pid,
             claim: claim,
-            title: label ?? CommandText.title(requested),
-            command: CommandText.line(requested),
-            directory: record?.record.workingDirectory ?? Kernel.workingDirectory(of: id.pid),
+            title: CommandText.title(arguments, label: label, project: project?.name),
+            arguments: arguments,
+            directory: directory,
+            project: project,
             record: record,
-            coordinatorExited: coordinators.contains { $0 != id.pid && Kernel.process($0) == nil }
+            departedCoordinator: coordinators.first { $0 != process.pid && Kernel.process($0) == nil }
         )
     }
 
     private func task(
-        _ draft: Draft, locks: [LockID: LockObservation], holders: [LockID: [Draft]], now: Date
+        _ id: ProcessIdentity, _ draft: Draft, locks: [LockID: LockObservation],
+        holders: [LockID: [ProcessIdentity]], now: Date
     ) -> AgentTask {
         let leases = draft.claim.held.union(draft.claim.waiting).map { lock in
             Lease(
-                id: lock.digest,
+                id: lock,
                 name: names[lock.digest],
                 isHeld: draft.claim.held.contains(lock),
                 mode: locks[lock]?.mode,
-                holders: (holders[lock] ?? []).filter { $0.id != draft.id }.map(\.title).sorted()
+                holders: (holders[lock] ?? []).filter { $0 != id }.sorted { ($0.startedAt, $0.pid) < ($1.startedAt, $1.pid) }
             )
         }
+        let departure = departures[id].flatMap { now.timeIntervalSince($0.date) < Self.shutdownTime ? nil : $0 }
         return AgentTask(
-            id: draft.id,
+            id: id,
             title: draft.title,
-            command: draft.command,
+            pid: draft.pid,
+            executable: draft.arguments.first.map(CommandText.name) ?? "unknown",
+            command: CommandText.text(draft.arguments),
             directory: draft.directory,
-            project: draft.directory.flatMap(project),
-            phase: draft.phase,
-            phaseStart: timeline.start(
-                of: draft.id, phase: draft.phase, evidence: Self.phaseEvidence(draft, locks: locks), now: now
-            ),
-            leases: leases.sorted { ($0.displayName, $0.id) < ($1.displayName, $1.id) },
-            registry: (draft.claim.held.first ?? draft.claim.waiting.first)?.registry ?? "",
+            project: draft.project,
+            phaseStart: departure ?? phaseStart(id, draft, locks: locks, now: now),
+            leases: leases.sorted { ($0.displayName, $0.id.registry) < ($1.displayName, $1.id.registry) },
             runID: draft.record?.record.runID,
-            coordinatorExited: draft.coordinatorExited
+            hasEnded: departure != nil
         )
     }
 
-    /// What the registry says about when the current phase began.
-    private static func phaseEvidence(_ draft: Draft, locks: [LockID: LockObservation]) -> PhaseStart? {
-        switch draft.phase {
-        case .queued:
+    /// When the task began to execute or to wait, going by the registry where it says so.
+    private func phaseStart(
+        _ id: ProcessIdentity, _ draft: Draft, locks: [LockID: LockObservation], now: Date
+    ) -> PhaseStart {
+        guard draft.claim.waiting.isEmpty else {
             // Only a task that holds nothing yet has been waiting since it asked to run.
-            return draft.claim.held.isEmpty ? draft.record.map { PhaseStart(date: $0.startedAt, isExact: true) } : nil
-        case .executing:
-            // The later of getting its last exclusive lease and starting its command is when
-            // everything was in place. A shared lease only says that it was in place by then.
-            let held = draft.claim.held.compactMap { locks[$0] }
-            let started = draft.record.flatMap { $0.record.state == .acquiring ? nil : $0.modified }
-            let exact = (held.filter { $0.owner != nil }.map(\.modified) + [started].compactMap(\.self)).max()
-            return (exact ?? held.map(\.modified).max()).map { PhaseStart(date: $0, isExact: exact != nil) }
+            let asked = draft.claim.held.isEmpty ? draft.record?.startedAt : nil
+            let evidence = asked.map { PhaseStart(date: $0, isExact: true) }
+            return timeline.start(of: id, phase: .queued, evidence: evidence, now: now)
         }
+        // The later of getting its last exclusive lease and starting its command is when
+        // everything was in place. A shared lease only says that it was in place by then.
+        let held = draft.claim.held.compactMap { locks[$0] }
+        let started = draft.record.flatMap { $0.record.state == .acquiring ? nil : $0.modified }
+        let exact = (held.filter { $0.owner != nil }.map(\.modified) + [started].compactMap(\.self)).max()
+        let evidence = (exact ?? held.map(\.modified).max()).map { PhaseStart(date: $0, isExact: exact != nil) }
+        return timeline.start(of: id, phase: .executing, evidence: evidence, now: now)
     }
 
     private func project(at directory: String) -> Project? {

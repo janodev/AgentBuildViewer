@@ -5,19 +5,39 @@ import Testing
 struct DescriptionTests {
     @Test(arguments: [
         ("agentlease run --resource host:compile -- /usr/bin/swift build -c release", "swift build -c release", "swift build"),
-        ("/tools/agentbuild abdiff build --route build", "agentbuild abdiff build --route build", "agentbuild abdiff build"),
+        ("/tools/agentbuild abdiff build --route build", "agentbuild abdiff build --route build", "ABDiff build"),
+        ("/tools/agentbuild notika test", "agentbuild notika test", "notika test"),
         ("/usr/bin/git log -- file", "git log -- file", "git log"),
         ("/bin/sleep 20", "sleep 20", "sleep 20")
     ])
-    func commandsReadTheWayTheyWereRequested(arguments: String, line: String, title: String) {
+    func commandsReadTheWayTheyWereRequested(arguments: String, text: String, title: String) {
         let requested = CommandText.requested(arguments.split(separator: " ").map(String.init))
-        #expect(CommandText.line(requested) == line)
-        #expect(CommandText.title(requested) == title)
+        #expect(CommandText.text(requested) == text)
+        #expect(CommandText.title(requested, label: nil, project: "ABDiff") == title)
     }
 
-    @Test func commandLinesQuoteArgumentsAndShortenTheHomeFolder() {
-        let arguments = ["/bin/echo", "/Users/me/file", "/Users/meg/file", "two words", "it's", ""]
-        #expect(CommandText.line(arguments, home: "/Users/me") == #"echo ~/file /Users/meg/file 'two words' 'it'\''s' ''"#)
+    @Test func aLabelIsTheTitleUnlessItIsOnlyThePlaceholder() {
+        #expect(CommandText.title(["/usr/bin/swift", "build"], label: "Compile it", project: nil) == "Compile it")
+        #expect(CommandText.title(["/usr/bin/swift", "build"], label: "agentbuild command", project: nil) == "swift build")
+    }
+
+    /// Running what the viewer shows has to give the program the arguments it was started with.
+    @Test func aCommandCanBePastedIntoAShell() throws {
+        let home = NSHomeDirectory()
+        let arguments = [
+            "/bin/echo", home, home + "/", home + "/a file", home + "sick", "two words", "it's", "", "~/literal", "$HOME", "*",
+            "--option", home + "/file", "-x"
+        ]
+        let text = CommandText.text(arguments)
+        #expect(text.contains(" \\\n  --option ~/file"))
+
+        let shell = Process(), output = Pipe()
+        shell.executableURL = URL(filePath: "/bin/zsh")
+        shell.arguments = ["-fc", "echo() { printf '%s\\0' \"$@\" }\n" + text]
+        shell.standardOutput = output
+        try shell.run()
+        let printed = output.fileHandleForReading.readDataToEndOfFile().split(separator: 0, omittingEmptySubsequences: false)
+        #expect(printed.dropLast().map { String(decoding: $0, as: UTF8.self) } == Array(arguments.dropFirst()))
     }
 
     @Test(arguments: [
@@ -28,22 +48,8 @@ struct DescriptionTests {
         ("/only/a/path", "/only/a/path")
     ])
     func shortResourceNamesKeepOnlyTheReadableStart(name: String, short: String) {
-        #expect(Lease(id: "digest", name: name, isHeld: true, mode: nil, holders: []).shortName == short)
-    }
-
-    @Test func aQueuedTaskIsBlockedByTheFirstContendedLease() {
-        // AgentLease opens every lock before acquiring them in order, so a free one can look pending.
-        let leases = [
-            Lease(id: "1", name: "a:free", isHeld: false, mode: nil, holders: []),
-            Lease(id: "2", name: "b:contended", isHeld: false, mode: .exclusive, holders: ["Other"]),
-            Lease(id: "3", name: "c:contended", isHeld: false, mode: .exclusive, holders: ["Another"])
-        ]
-        let task = AgentTask(
-            id: ProcessIdentity(pid: 1, startedAt: .now), title: "", command: "", directory: nil, project: nil,
-            phase: .queued, phaseStart: PhaseStart(date: .now, isExact: true), leases: leases, registry: "",
-            runID: nil, coordinatorExited: false
-        )
-        #expect(task.blockingLease?.name == "b:contended")
+        let lock = LockID(registry: "/registry", digest: "digest")
+        #expect(Lease(id: lock, name: name, isHeld: true, mode: nil, holders: []).shortName == short)
     }
 
     @Test func processArgumentsStopBeforeTheEnvironment() {

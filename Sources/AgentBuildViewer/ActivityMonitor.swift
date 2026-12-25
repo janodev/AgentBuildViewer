@@ -14,12 +14,17 @@ final class ActivityMonitor {
     }
 
     private func poll() async {
-        let observer = ActivityObserver()
+        let observer = ActivityObserver(watching: Self.isWatched)
         while !Task.isCancelled {
             let latest = await observer.observe()
             // Publishing only changes keeps an unchanged list from being drawn again.
             if latest != activity { activity = latest }
             try? await Task.sleep(for: latest.isIdle ? .seconds(2) : .seconds(1))
         }
+    }
+
+    /// Test suites also take leases, in temporary registries that no real build waits for.
+    nonisolated static func isWatched(registry: String) -> Bool {
+        !["/private/tmp/", "/private/var/folders/"].contains(where: registry.hasPrefix)
     }
 }

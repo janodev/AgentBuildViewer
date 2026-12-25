@@ -1,47 +1,56 @@
 import LeaseActivity
 import SwiftUI
 
-/// Everything known about one task.
+/// What the table does not say about a task.
 struct TaskInspector: View {
     let task: AgentTask
+    let activity: Activity
+    @AppStorage("showsTechnicalDetails") private var showsTechnicalDetails = false
 
     var body: some View {
-        Form {
-            Section(task.title) {
-                LabeledContent(task.phase == .executing ? "Executing since" : "Queued since", value: startTime)
-                if let project = task.project { LabeledContent("Project", value: project.label) }
-                if let directory = task.directory { LabeledContent("Folder", value: abbreviated(directory)) }
-            }
-            Section("Command") {
-                Text(task.command)
-                    .monospaced()
-            }
-            Section {
-                ForEach(task.leases) { LeaseDetail(lease: $0) }
-            } header: {
-                Text("Leases")
-            } footer: {
-                if task.coordinatorExited {
-                    Label(
-                        "The process that took these leases has exited, but one that it started still holds them.",
-                        systemImage: "exclamationmark.triangle.fill"
-                    )
-                    .foregroundStyle(.red)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                VStack(alignment: .leading, spacing: 12) {
+                    Fact("Command", task.command, isCode: true)
+                    if let directory = task.directory { Fact("Folder", abbreviated(directory)) }
+                    // The time in the table starts over whenever a build queues again.
+                    Fact("Launched", PhaseStart(date: task.id.startedAt, isExact: true).description)
+                }
+                DisclosureGroup("Technical Details", isExpanded: $showsTechnicalDetails) {
+                    technicalDetails.padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Section("AgentLease") {
-                LabeledContent("Process", value: String(task.id.pid))
-                if let runID = task.runID { LabeledContent("Run", value: runID) }
-                LabeledContent("Registry", value: abbreviated(task.registry))
-            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .formStyle(.grouped)
         .textSelection(.enabled)
     }
 
-    private var startTime: String {
-        let time = task.phaseStart.date.formatted(date: .omitted, time: .standard)
-        return task.phaseStart.isExact ? time : "\(time) or earlier"
+    private var isOver: Bool { activity.task(task.id) == nil }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(task.title)
+                .font(.title2.weight(.semibold))
+            if let origin = task.origin { Text(origin) }
+            if isOver {
+                Text("No longer listed").foregroundStyle(.supporting)
+            } else if task.phase == .ended {
+                Text("Ended, lease still held").foregroundStyle(.supporting)
+            }
+        }
+    }
+
+    private var technicalDetails: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(task.leases) { lease in
+                Fact(lease.isHeld ? (lease.mode == .shared ? "Shared lease" : "Exclusive lease") : "Awaited lease", lease.displayName)
+            }
+            Fact("Process", String(task.pid))
+            if let runID = task.runID { Fact("Run", runID) }
+            Fact("Registry", Set(task.leases.map(\.id.registry)).sorted().map(abbreviated).joined(separator: "\n"))
+        }
     }
 
     private func abbreviated(_ path: String) -> String {
@@ -49,22 +58,24 @@ struct TaskInspector: View {
     }
 }
 
-private struct LeaseDetail: View {
-    let lease: Lease
+private struct Fact: View {
+    let name: String
+    let value: String
+    let isCode: Bool
+
+    init(_ name: String, _ value: String, isCode: Bool = false) {
+        self.name = name
+        self.value = value
+        self.isCode = isCode
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(lease.displayName)
-            Text(state)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            Text(name)
+                .font(.subheadline)
+                .foregroundStyle(.supporting)
+            Text(value)
+                .monospaced(isCode)
         }
-    }
-
-    private var state: String {
-        let others = lease.holders.isEmpty ? nil : lease.holders.listed
-        guard lease.isHeld else { return others.map { "Waiting, held by \($0)" } ?? "Waiting" }
-        guard lease.mode == .shared else { return "Held exclusively" }
-        return others.map { "Shared with \($0)" } ?? "Shared"
     }
 }

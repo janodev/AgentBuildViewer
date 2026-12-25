@@ -9,51 +9,76 @@ struct ViewerWindow: View {
     /// Nil until the first observation finishes.
     let activity: Activity?
     @Binding var selection: AgentTask.ID?
+    /// The selected task as last seen, so that its details do not disappear with it.
+    @State private var lastSeen: AgentTask?
+    @State private var tableWidth: CGFloat = 460
+    /// False from the moment the details open until the window is back to its size without them.
+    @State private var isResizable = true
 
     var body: some View {
-        List(selection: $selection) {
-            if let activity {
-                TaskSection(title: "Executing", tasks: activity.executing)
-                TaskSection(title: "Queued", tasks: activity.queued)
+        // Not an inspector: that one animates, reports back late, and does not keep the table's width.
+        HStack(spacing: 0) {
+            table
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
+                // The window grows and shrinks with the details, and the table stays as it is.
+                .frame(minWidth: showsDetails ? tableWidth : 380, maxWidth: isResizable && !showsDetails ? 560 : tableWidth)
+            if showsDetails {
+                Divider()
+                details.frame(minWidth: 320, maxWidth: .infinity)
+            }
+        }
+        .frame(minHeight: 240, maxHeight: .infinity)
+        .toolbar {
+            Button("Details", systemImage: "sidebar.trailing") { selection = showsDetails ? nil : activity?.lines.first?.id }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .help(showsDetails ? "Hide details" : "Show details")
+                .disabled(!showsDetails && activity?.isIdle != false)
+        }
+        .navigationTitle(activity.flatMap { $0.isIdle ? nil : $0.summary } ?? "AgentBuild Viewer")
+        .onChange(of: activity?.task(selection), initial: true) { _, task in
+            if let task { lastSeen = task }
+        }
+        .task(id: showsDetails) {
+            if showsDetails {
+                isResizable = false
+            } else if (try? await Task.sleep(for: .seconds(0.5))) != nil {
+                isResizable = true
+            }
+        }
+        // The Dock icon and the app menu are only useful while there is a window.
+        .onAppear { NSApp.setActivationPolicy(.regular) }
+        .onDisappear {
+            selection = nil
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+
+    private var showsDetails: Bool { selection != nil }
+
+    private var table: some View {
+        ScrollViewReader { proxy in
+            List(selection: $selection) {
+                if let activity {
+                    TaskRows(activity: activity) { task, row in row.tag(task.id) }
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(.vertical, 0)
+                }
+            }
+            // A scroll bar takes room as soon as it appears, which would push the columns.
+            .scrollIndicators(.never)
+            .onChange(of: selection) { _, task in
+                if let task { proxy.scrollTo(task) }
             }
         }
         .overlay {
-            if activity?.isIdle == true {
-                ContentUnavailableView(
-                    "No Tasks", systemImage: "hammer",
-                    description: Text("Builds and tests that use AgentBuild or AgentLease appear here while they run or wait.")
-                )
-            }
+            if activity?.isIdle == true { Text("No tasks").foregroundStyle(.supporting) }
         }
-        // The list keeps this width when the details open, so a narrow window grows.
-        .frame(minWidth: 380, minHeight: 240)
-        .inspector(isPresented: isInspecting) {
-            if let task = activity?.task(selection) {
-                TaskInspector(task: task)
-                    .inspectorColumnWidth(min: 260, ideal: 340, max: 520)
-            }
-        }
-        .navigationSubtitle(activity?.summary ?? "")
-        // The Dock icon and the app menu are only useful while there is a window.
-        .onAppear { NSApp.setActivationPolicy(.regular) }
-        .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
 
-    /// Details follow the selection, and go away with the task they describe.
-    private var isInspecting: Binding<Bool> {
-        Binding { activity?.task(selection) != nil } set: { if !$0 { selection = nil } }
-    }
-}
-
-private struct TaskSection: View {
-    let title: String
-    let tasks: [AgentTask]
-
-    var body: some View {
-        if !tasks.isEmpty {
-            Section(title) {
-                ForEach(tasks) { TaskRow(task: $0) }
-            }
+    @ViewBuilder
+    private var details: some View {
+        if let activity, let task = activity.task(selection) ?? lastSeen {
+            TaskInspector(task: task, activity: activity)
         }
     }
 }

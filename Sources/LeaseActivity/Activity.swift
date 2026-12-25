@@ -4,23 +4,33 @@ import Foundation
 
 /// The tasks coordinated through AgentLease at one moment.
 public struct Activity: Equatable, Sendable {
-    /// Tasks that own every lease they asked for, longest running first.
-    public var executing: [AgentTask]
-    /// Tasks waiting for a lease, longest waiting first. AgentLease has no fixed order: when a
-    /// lease is released, any waiting task can take it.
-    public var queued: [AgentTask]
+    /// The ones that have been in their phase longest come first. For queued tasks that is not an
+    /// order: when a lease is released, any waiting task can take it.
+    public let tasks: [AgentTask]
 
-    public static let idle = Activity(executing: [], queued: [])
+    public static let idle = Activity(tasks: [])
 
-    public var isIdle: Bool { executing.isEmpty && queued.isEmpty }
+    public var isIdle: Bool { tasks.isEmpty }
+    public var ended: [AgentTask] { tasks.filter { $0.phase == .ended } }
+    public var executing: [AgentTask] { tasks.filter { $0.phase == .executing } }
+    public var queued: [AgentTask] { tasks.filter { $0.phase == .queued } }
 
-    public init(executing: [AgentTask], queued: [AgentTask]) {
-        self.executing = executing
-        self.queued = queued
+    public init(tasks: [AgentTask]) {
+        self.tasks = tasks
     }
 
     public func task(_ id: AgentTask.ID?) -> AgentTask? {
-        executing.first { $0.id == id } ?? queued.first { $0.id == id }
+        tasks.first { $0.id == id }
+    }
+
+    /// The tasks that hold `lease`, the ones that wait themselves last. Several can share one.
+    public func holders(of lease: Lease) -> [AgentTask] {
+        (ended + executing + queued).filter { lease.holders.contains($0.id) }
+    }
+
+    /// The queued tasks that cannot go on until `task` releases a lease.
+    public func waiting(for task: AgentTask) -> [AgentTask] {
+        queued.filter { $0.blockingLease?.holders.contains(task.id) == true }
     }
 }
 
@@ -35,50 +45,58 @@ public struct ProcessIdentity: Hashable, Sendable {
     }
 }
 
-/// A process that takes leases for its own work, such as one `agentbuild` invocation.
+/// The work of one process that takes leases, such as one `agentbuild` invocation.
 public struct AgentTask: Equatable, Identifiable, Sendable {
     public enum Phase: Sendable {
+        /// The process that took the leases is gone, but something it started still holds them.
+        case ended
         case executing
         case queued
     }
 
+    /// The process that asked for the leases, even after it is gone.
     public let id: ProcessIdentity
     public let title: String
+    /// The process that holds or awaits the leases now. It differs from `id` only when that one is gone.
+    public let pid: pid_t
+    public let executable: String
     public let command: String
     public let directory: String?
     public let project: Project?
-    public let phase: Phase
     public let phaseStart: PhaseStart
     public let leases: [Lease]
-    public let registry: String
     /// The AgentLease run, for tasks that publish a run record.
     public let runID: String?
-    /// The process that took the leases is gone, but one it started still holds them.
-    public let coordinatorExited: Bool
+    public let hasEnded: Bool
 
     public init(
-        id: ProcessIdentity, title: String, command: String, directory: String?, project: Project?,
-        phase: Phase, phaseStart: PhaseStart, leases: [Lease], registry: String, runID: String?,
-        coordinatorExited: Bool
+        id: ProcessIdentity, title: String, pid: pid_t, executable: String, command: String, directory: String?,
+        project: Project?, phaseStart: PhaseStart, leases: [Lease], runID: String?, hasEnded: Bool
     ) {
         self.id = id
         self.title = title
+        self.pid = pid
+        self.executable = executable
         self.command = command
         self.directory = directory
         self.project = project
-        self.phase = phase
         self.phaseStart = phaseStart
         self.leases = leases
-        self.registry = registry
         self.runID = runID
-        self.coordinatorExited = coordinatorExited
+        self.hasEnded = hasEnded
     }
 
-    /// The lease that keeps a queued task waiting. AgentLease acquires in name order, so among
-    /// several contended leases it is the first.
+    /// A task with anything left to wait for is queued, even if it already holds other leases.
+    public var phase: Phase {
+        if hasEnded { return .ended }
+        return blockingLease == nil ? .executing : .queued
+    }
+
+    /// The lease that keeps the task waiting. AgentLease acquires in name order, so among several
+    /// contended leases it is the first.
     public var blockingLease: Lease? {
         let waiting = leases.filter { !$0.isHeld }
-        return waiting.first { !$0.holders.isEmpty } ?? waiting.first
+        return waiting.first { $0.mode != nil } ?? waiting.first
     }
 }
 
@@ -98,17 +116,16 @@ public struct PhaseStart: Equatable, Sendable {
 public struct Lease: Equatable, Identifiable, Sendable {
     public typealias Mode = LeaseMode
 
-    /// The SHA-256 digest that names the resource's lock file.
-    public let id: String
-    /// Nil when only shared owners have used the resource, since they do not record its name.
+    public let id: LockID
+    /// Nil when only adapters have shared the resource, since they do not record its name.
     public let name: String?
     public let isHeld: Bool
-    /// The mode in which the resource is held right now, by this task or by others.
+    /// The mode in which the resource is held right now, by this task or by others. Nil when it is free.
     public let mode: Mode?
-    /// Titles of the other tasks that hold the resource.
-    public let holders: [String]
+    /// The other tasks that hold the resource.
+    public let holders: [AgentTask.ID]
 
-    public init(id: String, name: String?, isHeld: Bool, mode: Mode?, holders: [String]) {
+    public init(id: LockID, name: String?, isHeld: Bool, mode: Mode?, holders: [AgentTask.ID]) {
         self.id = id
         self.name = name
         self.isHeld = isHeld
@@ -116,7 +133,7 @@ public struct Lease: Equatable, Identifiable, Sendable {
         self.holders = holders
     }
 
-    public var displayName: String { name ?? "unnamed resource \(id.prefix(8))" }
+    public var displayName: String { name ?? "unnamed resource \(id.digest.prefix(8))" }
 
     /// The readable start of a resource name, without the paths, digests, and device identifiers
     /// that adapters append: `abdiff:cache:/Users/…` becomes `abdiff:cache`.

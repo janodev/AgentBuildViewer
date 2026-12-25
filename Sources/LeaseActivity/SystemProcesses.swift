@@ -4,8 +4,8 @@ import Foundation
 /// The processes that belong to macOS itself, such as Finder and hundreds of background agents.
 ///
 /// They have most of a Mac's files open, so skipping them makes a scan about five times cheaper,
-/// and the viewer scans for as long as it runs. It cannot hide a task: nothing that takes leases
-/// can be installed on the read-only system volume.
+/// and the viewer scans for as long as it runs. It hides a task only if `agentlease exec` was asked
+/// to run one of these programs.
 struct SystemProcesses {
     private var known: Set<pid_t> = []
 

@@ -5,7 +5,7 @@ import Foundation
 /// The run records of live processes in one registry.
 ///
 /// A registry keeps thousands of old records, and their state is no evidence of life: `exec` runs
-/// stay at `handoffPrepared` forever, and a killed coordinator stays at `acquiring`. So records only
+/// stay at `handoffPrepared` forever, and a killed coordinator keeps its last state. So records only
 /// describe tasks that the kernel already reports, and each file is read once per change.
 struct RunRecordIndex {
     struct Entry {

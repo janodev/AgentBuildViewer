@@ -3,13 +3,15 @@ import Darwin
 import Foundation
 
 /// A lock file inside an AgentLease registry: `<registry>/locks/<digest>.lock`.
-struct LockID: Hashable, Sendable {
-    let registry: String
-    let digest: String
+///
+/// One resource can have a lock in several registries. They are unrelated, and one task can use both.
+public struct LockID: Hashable, Sendable {
+    public let registry: String
+    public let digest: String
 
     var path: String { "\(registry)/locks/\(digest).lock" }
 
-    init(registry: String, digest: String) {
+    public init(registry: String, digest: String) {
         self.registry = registry
         self.digest = digest
     }
@@ -43,8 +45,8 @@ enum Kernel {
     ///
     /// AgentLease never unlocks a description it keeps open, so on its lock files "was locked"
     /// means "is locked". Descriptor numbers cannot tell the two apart: owned descriptors start
-    /// at 64, but a busy adapter's waiting ones do too. The constant is missing from the public
-    /// headers, so `ActivityObserverTests` checks it against real leases on the running system.
+    /// at 64, but a busy adapter's waiting ones do too. Only the SDK's kernel headers define the
+    /// constant, so `ActivityObserverTests` checks it against real leases on the running system.
     private static let wasLocked: UInt32 = 0x4000
 
     /// Every lock file that `pids` have open. The viewer's own descriptors do not count.

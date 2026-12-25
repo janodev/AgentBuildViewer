@@ -8,14 +8,19 @@ struct MenuBarLabel: View {
 
     var body: some View {
         HStack {
-            Image(systemName: activity.executing.isEmpty ? "hammer" : "hammer.fill")
+            Image(systemName: symbol)
                 .accessibilityLabel("AgentBuild Viewer: \(activity.summary)")
             if !activity.queued.isEmpty { Text(activity.queued.count, format: .number) }
         }
     }
+
+    private var symbol: String {
+        if !activity.ended.isEmpty { return "exclamationmark.triangle.fill" }
+        return activity.executing.isEmpty ? "hammer" : "hammer.fill"
+    }
 }
 
-/// What the menu bar icon opens: a compact list of tasks, and the way to the window.
+/// What the menu bar icon opens: the same table as the window, and the way to it.
 struct MenuPanel: View {
     let activity: Activity
     @Binding var selection: AgentTask.ID?
@@ -30,47 +35,45 @@ struct MenuPanel: View {
                 tasks.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tasksHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(tasksHeight, 420))
+            .scrollIndicators(.never)
+            .frame(height: min(tasksHeight, 520))
             Divider()
             HStack {
                 Button("Open Window") { showWindow() }
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }
-            .padding(12)
+            .buttonStyle(.plain)
+            .foregroundStyle(.supporting)
+            .padding(.horizontal, 6 + TaskButton.margin)
+            .padding(.vertical, 10)
         }
-        .frame(width: 360)
+        .frame(width: 440)
+        // The panel is glass, and over some desktops not even white text is readable on it. SwiftUI's
+        // background style would make that worse: on glass it brightens in dark mode.
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.6), ignoresSafeAreaEdges: .all)
+        .onExitCommand { dismiss() }
     }
 
     private var tasks: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        // No space between the rows, because the lines that connect them go through.
+        VStack(alignment: .leading, spacing: 0) {
             if activity.isIdle {
                 Text("No tasks")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .foregroundStyle(.supporting)
+                    .padding(.vertical, 4)
             }
-            section("Executing", activity.executing)
-            section("Queued", activity.queued)
-        }
-        .padding(6)
-    }
-
-    @ViewBuilder
-    private func section(_ title: String, _ tasks: [AgentTask]) -> some View {
-        if !tasks.isEmpty {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.top, 6)
-            ForEach(tasks) { task in
-                MenuRow(task: task) {
+            TaskRows(activity: activity) { task, row in
+                TaskButton(row: row) {
                     selection = task.id
                     showWindow()
                 }
+                // Only the highlight reaches into the margin.
+                .padding(.horizontal, -TaskButton.margin)
             }
         }
+        .padding(.horizontal, 6 + TaskButton.margin)
+        .padding(.vertical, 8)
     }
 
     private func showWindow() {
@@ -83,15 +86,16 @@ struct MenuPanel: View {
 }
 
 /// A task that highlights under the pointer, as menu items do.
-private struct MenuRow: View {
-    let task: AgentTask
+struct TaskButton: View {
+    static let margin: CGFloat = 8
+
+    let row: TaskRow
     let action: () -> Void
     @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
-            TaskRow(task: task)
-                .padding(.horizontal, 8)
+            row.padding(.horizontal, Self.margin)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

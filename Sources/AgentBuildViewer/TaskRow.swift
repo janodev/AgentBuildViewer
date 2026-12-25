@@ -1,65 +1,128 @@
+import AppKit
 import LeaseActivity
 import SwiftUI
 
-struct TaskRow: View {
-    let task: AgentTask
+/// The rows of the table.
+struct TaskRows<Row: View>: View {
+    let activity: Activity
+    /// Turns a row into something to select or to click.
+    @ViewBuilder let row: (AgentTask, TaskRow) -> Row
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            PhaseIcon(phase: task.phase)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(task.title)
-                        .font(.headline)
-                        .lineLimit(1)
-                    Spacer()
-                    ElapsedTime(start: task.phaseStart)
-                }
-                Text(task.origin)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(task.status)
-                    .foregroundStyle(task.coordinatorExited ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                    .lineLimit(2)
-            }
+        ForEach(activity.lines) { line in
+            row(line.task, TaskRow(line: line, activity: activity))
         }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
     }
 }
 
-struct PhaseIcon: View {
+/// One task: what it is, the lease it uses or waits for, and for how long.
+struct TaskRow: View {
+    let line: TaskLine
+    let activity: Activity
+
+    private var task: AgentTask { line.task }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if line.nesting.isEmpty { PhaseMark(phase: task.phase) }
+                name
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Fixed widths, so that neither a long lease nor the time going by moves a column.
+            if let lease = line.lease {
+                Text(lease)
+                    .truncationMode(.middle)
+                    .foregroundStyle(.supporting)
+                    .frame(width: "host:compile".width, alignment: .leading)
+            }
+            ElapsedTime(start: task.phaseStart)
+                .frame(width: "≥ 599 min".width, alignment: .trailing)
+        }
+        .lineLimit(1)
+        .padding(.leading, CGFloat(line.nesting.count) * Connector.step)
+        .padding(.vertical, Connector.padding)
+        .background {
+            Connector(nesting: line.nesting, isBlocking: line.isBlocking)
+                .stroke(Color.primary.opacity(0.35), lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(activity.spokenDescription(of: task))
+        .accessibilityValue(ElapsedTime(start: task.phaseStart, isSpelledOut: true).text)
+    }
+
+    /// One text, so that the title is the last part to be cut.
+    private var name: Text {
+        let title = Text(task.title).fontWeight(task.phase == .queued ? .regular : .semibold)
+        let rest = [task.origin, line.note].compactMap(\.self)
+        return rest.isEmpty ? title : Text("\(title)  \(Text(rest.joined(separator: "  ")).foregroundStyle(.supporting))")
+    }
+}
+
+/// Only a problem has a symbol of its own.
+struct PhaseMark: View {
     let phase: AgentTask.Phase
 
     var body: some View {
-        switch phase {
-        case .executing:
-            Image(systemName: "play.circle.fill")
-                .foregroundStyle(.green)
-                .accessibilityLabel("Executing")
-        case .queued:
-            Image(systemName: "clock.fill")
-                .foregroundStyle(.orange)
-                .accessibilityLabel("Queued")
+        Group {
+            switch phase {
+            case .ended: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+            case .executing: Image(systemName: "circle.fill").foregroundStyle(.green).scaleEffect(0.65)
+            case .queued: Image(systemName: "circle").foregroundStyle(.supporting).scaleEffect(0.65)
+            }
+        }
+        .frame(width: 16)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The lines that tie waiting tasks to the one in their way.
+struct Connector: Shape {
+    /// How far each level is indented.
+    static let step: CGFloat = 36
+    /// Room above and below a row. The connector crosses it, so that it goes on from row to row.
+    static let padding: CGFloat = 4
+
+    let nesting: [Bool]
+    let isBlocking: Bool
+
+    func path(in rect: CGRect) -> Path {
+        // Half points put a line of one point exactly on the pixels.
+        let middle = Self.padding + 8.5
+        func x(_ level: Int) -> CGFloat { CGFloat(level) * Self.step + 8.5 }
+        return Path { path in
+            for (level, goesOn) in nesting.enumerated() where goesOn {
+                path.move(to: CGPoint(x: x(level), y: rect.minY))
+                path.addLine(to: CGPoint(x: x(level), y: rect.maxY))
+            }
+            if let level = nesting.indices.last {
+                let corner = CGPoint(x: x(level), y: middle), end = CGPoint(x: corner.x + Self.step - 14.5, y: middle)
+                if nesting[level] {
+                    path.move(to: corner)
+                } else {
+                    path.move(to: CGPoint(x: corner.x, y: rect.minY))
+                    path.addArc(tangent1End: corner, tangent2End: end, radius: 5)
+                }
+                path.addLine(to: end)
+            }
+            if isBlocking {
+                path.move(to: CGPoint(x: x(nesting.count), y: middle + 7.5))
+                path.addLine(to: CGPoint(x: x(nesting.count), y: rect.maxY))
+            }
         }
     }
 }
 
-/// A running stopwatch. A plus sign means the phase began before the viewer could see it.
-struct ElapsedTime: View {
-    let start: PhaseStart
+extension ShapeStyle where Self == Color {
+    /// For text that explains the rest and still has to be read. The system's secondary color falls
+    /// to a contrast of 3:1 on the panel.
+    static var supporting: Color { .primary.opacity(0.7) }
+}
 
-    var body: some View {
-        let elapsed = Text(
-            TimeDataSource<Date>.currentDate,
-            format: .stopwatch(startingAt: start.date, maxFieldCount: 3, maxPrecision: .seconds(1))
-        )
-        Text("\(elapsed)\(start.isExact ? "" : "+")")
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            .help(start.isExact
-                ? "Since \(start.date.formatted(date: .omitted, time: .standard))"
-                : "At least this long: it began before AgentBuild Viewer was watching")
+private extension String {
+    var width: CGFloat {
+        let size = NSFont.preferredFont(forTextStyle: .body).pointSize
+        let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .regular)
+        return (self as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
     }
 }

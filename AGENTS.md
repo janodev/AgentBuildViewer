@@ -8,6 +8,9 @@
   lock metadata. Both outlive the tasks they describe.
 - Do not show queue positions or predict which task goes next. AgentLease has no
   order.
+- Design for someone who uses the app every day. Leave out explanations and
+  anything the table already shows, and do not let rows or columns move when only
+  the time changes.
 - Pin the same AgentLease revision as AgentBuild, so both agree on the registry
   format.
 - Use `make build`, `make test`, `make app`, and `make run`. Compilation holds the

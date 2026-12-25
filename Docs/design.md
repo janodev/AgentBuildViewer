@@ -19,9 +19,10 @@ list of waiting tasks exists, and none of the files in the registry can stand in
 for one:
 
 - `agentlease`, `agentbuild run`, and `agentbuild performance-test` publish run
-  records. Adapters take their leases through `AgentBuildCore`, which does not.
+  records. Adapters do not.
 - Records outlive their tasks. `agentlease exec` leaves its record at
-  `handoffPrepared` forever, and a killed run stays at `acquiring`.
+  `handoffPrepared` forever, and a killed run keeps its last
+  state.
 - A lock file describes its last exclusive owner, who may be long gone. Shared
   owners do not write to it.
 
@@ -32,7 +33,8 @@ looks at the open files of the user's processes.
 
 1. **Find lock files** by path: `<registry>/locks/<digest>.lock`, where the
    registry also has a `.registry.lock` and a `runs` folder. This covers registries
-   chosen with `--lease-home` without any configuration.
+   chosen with `--lease-home` without any configuration. The app leaves out the ones
+   in temporary folders, which belong to test suites.
 2. **Tell holders from waiters** by a flag the kernel sets on a descriptor once
    `flock` succeeds. AgentLease closes a descriptor to release its lock, so the
    flag means that the lease is held now.
@@ -44,7 +46,13 @@ looks at the open files of the user's processes.
    descriptor, the process that has it open.
 
 A task with anything left to wait for is queued, even if it already holds other
-leases. Otherwise it is executing.
+leases. Otherwise it is executing. If the process that took the leases is gone and
+something it started still holds them five seconds later, the task has ended. An
+interrupted build needs a moment to stop everything, so it does not count before
+that.
+
+One lease keeps a queued task waiting, because AgentLease takes them one at a time.
+That task can be in the way of others through the leases it already has.
 
 ## Names and times
 
@@ -53,10 +61,11 @@ the label of its run record or of its first exclusive lease, and otherwise its
 command. Resource names come from the same files. A resource that only adapters
 have shared has no recorded name, and shows the start of its digest.
 
-A queued task has been waiting since its run record says it started. An executing
-one has been running since it got its last exclusive lease or started its command,
-whichever came later. Without such evidence the viewer uses the moment it first
-saw the task, and marks the time with a `+` if the task was there before it.
+A queued task that holds nothing yet has been waiting since its run record says it
+started. An executing one has been running since it got its last exclusive lease or
+started its command, whichever came later. Without such evidence the viewer uses the
+moment it first saw the task. If the task was there before the viewer, the time has a
+`≥`, and a shared lease counts from the last change of its lock file.
 
 ## Cost
 
@@ -67,11 +76,24 @@ when idle.
 
 ## What to check after a macOS update
 
-The flag in step 2 is `FWASLOCKED` in the XNU sources, `0x4000`, and is not in the
-public headers. `ActivityObserverTests` checks it against real leases. If those
-tests fail after a system update, look there first.
+The flag in step 2 is `FWASLOCKED`, `0x4000`. Only the SDK's kernel headers define it,
+and an app cannot import those. `ActivityObserverTests` checks it against real leases.
+If those tests fail after a system update, look there first.
 
 ## The app
+
+The window and the menu bar panel show the same table, `Activity.lines`. A queued
+task hangs from the one that holds its lease. If several share that lease, it hangs
+from the one that has been running longest, and says how many more there are.
+
+Nothing moves unless a task starts, ends, or gets a lease:
+
+- Columns have a fixed width. A time has one unit and at most three digits, and a
+  long lease name is cut in the middle.
+- Every task takes one line.
+- The table has no scroll bar, which would take room from the columns.
+- Rows are not animated. When one task followed another, the whole list slid.
+- The window grows and shrinks with the details, and the table keeps its width.
 
 The app is a regular app while its window is open, and lives only in the menu bar
 otherwise. It needs no permissions, and is not sandboxed because the sandbox hides

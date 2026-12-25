@@ -10,30 +10,45 @@ enum CommandText {
         return Array(arguments[(separator + 1)...])
     }
 
-    /// One shell-style line, with the executable's folder dropped and the home folder abbreviated.
-    static func line(_ arguments: [String], home: String = NSHomeDirectory()) -> String {
+    /// The command as it can be pasted into a shell, with the executable's folder dropped and the
+    /// home folder abbreviated. A long one has a line for each option, so that none is split.
+    static func text(_ arguments: [String], home: String = NSHomeDirectory()) -> String {
         guard let executable = arguments.first else { return "" }
-        return ([name(executable)] + arguments.dropFirst().map { quoted(abbreviated($0, home: home)) })
-            .joined(separator: " ")
+        let words = arguments.dropFirst().map { quoted($0, home: home) }
+        let line = ([name(executable)] + words).joined(separator: " ")
+        guard line.count > 40 else { return line }
+        return words.reduce(name(executable)) { $0 + ($1.hasPrefix("-") ? " \\\n  " : " ") + $1 }
     }
 
-    /// A short title for a task without a label: the executable and its subcommands.
-    static func title(_ arguments: [String]) -> String {
+    /// The task's label or, without one, the executable and its subcommands.
+    static func title(_ arguments: [String], label: String?, project: String?) -> String {
+        // `agentbuild run` writes this label when it was given none.
+        if let label, label != "agentbuild command" { return label }
         guard let executable = arguments.first else { return "Unknown task" }
-        let words = arguments.dropFirst().prefix(2).prefix { !$0.hasPrefix("-") }.map(name)
-        return ([name(executable)] + words).joined(separator: " ")
+        var words = [name(executable)] + arguments.dropFirst().prefix(2).prefix { !$0.hasPrefix("-") }.map(name)
+        if words.count > 1, words[0] == "agentbuild" {
+            // `agentbuild abdiff build` runs ABDiff's adapter, which calls its work "ABDiff build" as
+            // soon as it has a lease to put a label on. A task should not change its name on the way.
+            words.removeFirst()
+            if let project, project.lowercased() == words[0].lowercased() { words[0] = project }
+        }
+        return words.joined(separator: " ")
     }
 
-    static func abbreviated(_ path: String, home: String = NSHomeDirectory()) -> String {
-        path == home || path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
-    }
-
-    private static func name(_ path: String) -> String {
+    static func name(_ path: String) -> String {
         path.split(separator: "/").last.map(String.init) ?? path
     }
 
+    private static func quoted(_ argument: String, home: String) -> String {
+        guard argument == home || argument.hasPrefix(home + "/") else { return quoted(argument) }
+        // A shell only expands a tilde outside quotes.
+        let rest = argument.dropFirst(home.count + 1)
+        return argument == home ? "~" : "~/" + (rest.isEmpty ? "" : quoted(String(rest)))
+    }
+
     private static func quoted(_ argument: String) -> String {
-        let safe = !argument.isEmpty && argument.allSatisfy { $0.isLetter || $0.isNumber || "~/._-=:,@%+".contains($0) }
+        let safe = !argument.isEmpty && !argument.hasPrefix("~")
+            && argument.allSatisfy { $0.isLetter || $0.isNumber || "~/._-=:,@%+".contains($0) }
         return safe ? argument : "'" + argument.replacing("'", with: #"'\''"#) + "'"
     }
 }

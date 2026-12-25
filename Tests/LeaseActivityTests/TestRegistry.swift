@@ -74,27 +74,17 @@ final class LeaseFixture {
 }
 
 extension ActivityObserver {
-    /// The tasks in one registry. Other builds may be running on this Mac at the same time.
-    func observe(_ registry: TestRegistry) -> Activity {
-        let root = registry.root
-        let activity = observe()
-        return Activity(
-            executing: activity.executing.filter { $0.registry == root },
-            queued: activity.queued.filter { $0.registry == root }
-        )
-    }
-
     /// Observes until `condition` holds, since a fixture needs a moment to reach its next state.
     func observe(
-        _ registry: TestRegistry, until condition: (Activity) -> Bool, sourceLocation: SourceLocation = #_sourceLocation
+        until condition: (Activity) -> Bool, sourceLocation: SourceLocation = #_sourceLocation
     ) async throws -> Activity {
-        let deadline = ContinuousClock.now + .seconds(10)
+        let deadline = ContinuousClock.now + .seconds(15)
         while ContinuousClock.now < deadline {
-            let activity = observe(registry)
+            let activity = observe()
             if condition(activity) { return activity }
             try await Task.sleep(for: .milliseconds(20))
         }
-        Issue.record("The expected state was not observed within 10 seconds", sourceLocation: sourceLocation)
-        return observe(registry)
+        Issue.record("The expected state was not observed within 15 seconds", sourceLocation: sourceLocation)
+        return observe()
     }
 }

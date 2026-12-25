@@ -10,9 +10,9 @@ struct AgentBuildViewerApp: App {
         Window("AgentBuild Viewer", id: ViewerWindow.id) {
             ViewerWindow(activity: monitor.activity, selection: $selection)
         }
-        .defaultSize(width: 860, height: 560)
+        .defaultSize(width: 460, height: 360)
+        .windowResizability(.contentSize)
         .defaultLaunchBehavior(.presented)
-        .restorationBehavior(.disabled)
         .commands {
             CommandGroup(replacing: .help) {}
         }
