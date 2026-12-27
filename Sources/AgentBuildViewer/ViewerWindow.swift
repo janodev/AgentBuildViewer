@@ -26,7 +26,7 @@ struct ViewerWindow: View {
                 table
                 Divider()
                 // In the toolbar these controls overflow at the default window width.
-                PauseButton(control: pause)
+                PauseButton(control: pause, hasTasks: activity?.isIdle == false)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Self.margins / 2)
                     .padding(.vertical, 9)

@@ -47,7 +47,7 @@ struct MenuPanel: View {
             HStack {
                 Button("Open Window") { showWindow() }
                 Spacer()
-                PauseButton(control: pause)
+                PauseButton(control: pause, hasTasks: !activity.isIdle)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }

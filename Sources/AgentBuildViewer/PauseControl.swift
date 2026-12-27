@@ -93,6 +93,7 @@ final class PauseControl {
 
 struct PauseButton: View {
     let control: PauseControl
+    let hasTasks: Bool
 
     @State private var showsExplanation = false
 
@@ -106,7 +107,8 @@ struct PauseButton: View {
             }
             .labelStyle(.titleAndIcon)
             .accessibilityLabel(session == nil ? "Pause" : "Resume")
-            .disabled(control.pending)
+            // Resume always works, also after the last task has ended.
+            .disabled(control.pending || session == nil && !hasTasks)
             .help(session == nil ? "Prevent new tasks from starting" : "Let new tasks start again")
 
             Button("About Pause", systemImage: "info.circle") {

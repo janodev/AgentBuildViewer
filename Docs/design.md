@@ -128,6 +128,7 @@ session is ignored.
 Keep the two controls below the table in the window so they remain visible
 at its minimum width. The information icon beside Pause in both views
 says that it prevents new tasks from starting while running ones finish.
+Pause is disabled while there are no tasks. Resume never is for that reason.
 
 The control targets `AGENTLEASE_COMPILE_HOME`, then `AGENTLEASE_HOME`, then
 the account's default registry. An explicitly selected temporary registry
