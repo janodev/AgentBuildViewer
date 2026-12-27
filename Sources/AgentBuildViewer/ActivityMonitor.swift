@@ -8,15 +8,20 @@ import Observation
 final class ActivityMonitor {
     /// Nil until the first observation finishes.
     private(set) var activity: Activity?
+    let pause = PauseControl()
 
     init() {
         Task { await poll() }
     }
 
     private func poll() async {
-        let observer = ActivityObserver(watching: Self.isWatched)
+        let selected = pause.root
+        let observer = ActivityObserver(controlRoot: selected) { registry in
+            registry == selected || (Self.isWatched(registry: selected) && Self.isWatched(registry: registry))
+        }
         while !Task.isCancelled {
             let latest = await observer.observe()
+            pause.refresh()
             // Publishing only changes keeps an unchanged list from being drawn again.
             if latest != activity { activity = latest }
             try? await Task.sleep(for: latest.isIdle ? .seconds(2) : .seconds(1))

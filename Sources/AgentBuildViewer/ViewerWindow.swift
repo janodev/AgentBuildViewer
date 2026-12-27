@@ -12,6 +12,7 @@ struct ViewerWindow: View {
     let activity: Activity?
     @Binding var selection: AgentTask.ID?
     let showsOrigin: Bool
+    let pause: PauseControl
     /// The selected task as last seen, so that its details do not disappear with it.
     @State private var lastSeen: AgentTask?
     @State private var tableWidth: CGFloat = 460
@@ -32,6 +33,7 @@ struct ViewerWindow: View {
         }
         .frame(minHeight: 240, maxHeight: .infinity)
         .toolbar {
+            PauseButton(control: pause)
             Button("Details", systemImage: "sidebar.trailing") { selection = showsDetails ? nil : activity?.lines.first?.id }
                 .keyboardShortcut("i", modifiers: [.command, .option])
                 .help(showsDetails ? "Hide details" : "Show details")

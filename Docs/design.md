@@ -109,3 +109,23 @@ Nothing moves unless a task starts, ends, or gets a lease:
 The app is a regular app while its window is open, and lives only in the menu bar
 otherwise. It needs no permissions, and is not sandboxed because the sandbox hides
 other processes.
+
+## Pause controls
+
+The window and menu panel share one control. It launches the AgentLease
+executable directly with a literal pause or resume argument, disconnected
+standard streams and a working directory of /. Closing the app leaves the
+pause process running. The app probes the control file read-only. A command
+in progress disables both buttons through acknowledgement and the double
+click interval. A stale action for another session is ignored.
+
+The control targets AGENTLEASE_COMPILE_HOME, then AGENTLEASE_HOME, then
+the account's default registry. An explicitly selected temporary registry
+is observable for integration testing. The executable comes from an absolute
+PATH entry or ~/Developer/tools, since Finder can supply a minimal PATH.
+
+The toolbar and menu reflect only their selected registry. A pause elsewhere
+is labelled as belonging to another registry. A resume carries the observed
+session UUID in AGENTLEASE_RESUME_SESSION so even a delayed child cannot
+resume a newer pause. A continuously repeated action can issue a new command
+once the button becomes active again.

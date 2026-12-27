@@ -29,6 +29,7 @@ struct MenuPanel: View {
     let activity: Activity
     @Binding var selection: AgentTask.ID?
     let showsOrigin: Bool
+    let pause: PauseControl
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @State private var tasksHeight: CGFloat = 0
@@ -45,6 +46,8 @@ struct MenuPanel: View {
             Divider()
             HStack {
                 Button("Open Window") { showWindow() }
+                Spacer()
+                PauseButton(control: pause)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }

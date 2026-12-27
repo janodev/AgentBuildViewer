@@ -4,6 +4,8 @@ Shows which [AgentBuild](https://github.com/janodev/agentbuild) and
 [AgentLease](https://github.com/janodev/agentlease) tasks are executing on this
 Mac, and which ones wait for them.
 
+![Window showing a high-priority performance test waiting for compilation](Docs/window.png)
+
 Queued work follows AgentLease precedence, with pause first, then high
 priority, then normal, oldest first among equals. A High badge marks
 important waiters. Pausing means work is draining. Paused means every
@@ -31,3 +33,14 @@ It needs macOS 27, Xcode 27, and `agentlease` on the `PATH`.
 
 See the [design](Docs/design.md) for how it finds tasks, and
 [AGENTS.md](AGENTS.md) before changing it.
+
+## Pause and resume
+
+Use **Pause** in the window or menu bar panel to let current work finish
+and block new policy work. **Resume** cancels a pending pause or ends a
+completed one. Quitting the viewer leaves the pause in place. You can also
+run `agentlease resume` in the same registry from Terminal.
+
+Install a version of AgentLease with pause and resume support before running
+the viewer. It looks on PATH and in ~/Developer/tools. The buttons target
+AGENTLEASE_COMPILE_HOME, then AGENTLEASE_HOME, then the default ~/.agentlease.

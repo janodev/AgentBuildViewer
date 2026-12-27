@@ -1,8 +1,9 @@
 # Development
 
 - Start with `Docs/design.md`.
-- The viewer only observes. Never take a lock, signal a process, or write to a
-  registry from the app, not even for an instant: a build started with
+- The viewer observes and can launch only agentlease pause and resume for control.
+  The pause must survive quitting the viewer. Never take a lock, signal a process,
+  or write to a registry from the app, even briefly. A build started with
   `--wait-seconds 0` fails if its lease is taken at that moment.
 - Decide whether a task is alive from the kernel, never from a run record or
   lock metadata. Both outlive the tasks they describe.
