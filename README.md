@@ -4,10 +4,11 @@ Shows which [AgentBuild](https://github.com/janodev/agentbuild) and
 [AgentLease](https://github.com/janodev/agentlease) tasks are executing on this
 Mac, and which ones wait for them.
 
-![A build with four tasks waiting for it, and a test run](Docs/window.png)
-
-Indented tasks wait for a lease that the task above them holds. They have no order:
-when it is released, any of them can take it.
+Queued work follows AgentLease precedence, with pause first, then high
+priority, then normal, oldest first among equals. A High badge marks
+important waiters. Pausing means work is draining. Paused means every
+policy resource is held. Older tools can jump the queue. Tasks indent under
+their holder when that preserves queue order.
 
 - The number beside the menu bar icon counts the tasks that wait. Closing the window
   leaves the app in the menu bar.

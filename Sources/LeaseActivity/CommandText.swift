@@ -27,7 +27,7 @@ enum CommandText {
         guard let executable = arguments.first else { return "Unknown task" }
         var words = [name(executable)] + arguments.dropFirst().prefix(2).prefix { !$0.hasPrefix("-") }.map(name)
         if words.count > 1, words[0] == "agentbuild" {
-            // `agentbuild abdiff build` runs ABDiff's adapter, which calls its work "ABDiff build" as
+            // `agentbuild example build` runs Example's adapter, which calls its work "Example build" as
             // soon as it has a lease to put a label on. A task should not change its name on the way.
             words.removeFirst()
             if let project, project.lowercased() == words[0].lowercased() { words[0] = project }

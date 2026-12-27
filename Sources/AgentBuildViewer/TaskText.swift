@@ -6,6 +6,7 @@ import LeaseActivity
 extension Activity {
     /// For example, "1 executing, 2 queued".
     var summary: String {
+        if let pause { return pause.title }
         guard !isIdle else { return "No tasks" }
         return [(ended.count, "ended"), (executing.count, "executing"), (queued.count, "queued")]
             .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
@@ -14,6 +15,7 @@ extension Activity {
     /// What a line of the table says, including by its place, for someone who cannot see it.
     func spokenDescription(of task: AgentTask) -> String {
         var parts = [task.name, task.phase.label]
+        if task.isHighPriority { parts.append("high priority") }
         let held = task.leases.filter(\.isHeld).names.listed
         switch task.phase {
         case .ended: parts.append("\(held) still held by \(task.executable)")

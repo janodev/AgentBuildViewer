@@ -12,14 +12,14 @@ let package = Package(
         .executable(name: "AgentBuildViewer", targets: ["AgentBuildViewer"]),
     ],
     dependencies: [
-        .package(url: "git@github.com:janodev/agentlease.git", revision: "06ba688688408cddf196c3f03481932d95bacd13"),
+        .package(url: "git@github.com:janodev/agentlease.git", revision: "949baafc1ad3cc5fbfc70e7891fc9d1cde488f99"),
     ],
     targets: [
         .target(name: "LeaseActivity", dependencies: [agentLeaseCore]),
         .executableTarget(name: "AgentBuildViewer", dependencies: ["LeaseActivity"]),
         // Takes real leases in a separate process, so tests observe what the viewer observes.
         .executableTarget(name: "LeaseFixture", dependencies: [agentLeaseCore], path: "Tests/LeaseFixture"),
-        .testTarget(name: "AgentBuildViewerTests", dependencies: ["AgentBuildViewer", "LeaseActivity"]),
+        .testTarget(name: "AgentBuildViewerTests", dependencies: ["AgentBuildViewer", "LeaseActivity", agentLeaseCore]),
         .testTarget(name: "LeaseActivityTests", dependencies: ["LeaseActivity", "LeaseFixture", agentLeaseCore]),
     ],
     swiftLanguageModes: [.v6]

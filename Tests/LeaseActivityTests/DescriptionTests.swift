@@ -5,15 +5,15 @@ import Testing
 struct DescriptionTests {
     @Test(arguments: [
         ("agentlease run --resource host:compile -- /usr/bin/swift build -c release", "swift build -c release", "swift build"),
-        ("/tools/agentbuild abdiff build --route build", "agentbuild abdiff build --route build", "ABDiff build"),
-        ("/tools/agentbuild notika test", "agentbuild notika test", "notika test"),
+        ("/tools/agentbuild example build --route build", "agentbuild example build --route build", "Example build"),
+        ("/tools/agentbuild sample test", "agentbuild sample test", "sample test"),
         ("/usr/bin/git log -- file", "git log -- file", "git log"),
         ("/bin/sleep 20", "sleep 20", "sleep 20")
     ])
     func commandsReadTheWayTheyWereRequested(arguments: String, text: String, title: String) {
         let requested = CommandText.requested(arguments.split(separator: " ").map(String.init))
         #expect(CommandText.text(requested) == text)
-        #expect(CommandText.title(requested, label: nil, project: "ABDiff") == title)
+        #expect(CommandText.title(requested, label: nil, project: "Example") == title)
     }
 
     @Test func aLabelIsTheTitleUnlessItIsOnlyThePlaceholder() {
@@ -42,7 +42,7 @@ struct DescriptionTests {
 
     @Test(arguments: [
         ("host:compile", "host:compile"),
-        ("abdiff:cache:/Users/me/ABDiff/DerivedData", "abdiff:cache"),
+        ("example:cache:/Users/me/Example/DerivedData", "example:cache"),
         ("build-slot:16777234:8123:slot-6d0460e349a702bee95713a895198f7f", "build-slot"),
         ("device:ios:00008027-000D05610130402E", "device:ios"),
         ("/only/a/path", "/only/a/path")

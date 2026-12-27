@@ -11,22 +11,22 @@ tags: [architecture, agentlease, macos, swiftui]
 `LeaseActivity` observes tasks and has no user interface. `AgentBuildViewer` is
 the app that shows them.
 
-## There is no queue to read
+## Queue evidence
 
-AgentLease coordinates tasks with `flock` on files in a registry, by default
-`~/.agentlease`. A waiting task tries its lock again every 25 milliseconds. No
-list of waiting tasks exists, and none of the files in the registry can stand in
-for one:
+AgentLease coordinates tasks with kernel flocks. New waiters publish locked
+schema 1 records until acquisition, cancellation or timeout. Match a process
+with an open resource descriptor to a live record by registry, PID and
+resource digest. Probe the record with F_GETLK on the same inode on every
+observation, since a kill leaves directory timestamps unchanged. A ticket
+orders pause before high before normal, then oldest first. Older unlocked
+records provide descriptive times only and appear after ranked waits.
 
-- `agentlease`, `agentbuild run`, and `agentbuild performance-test` publish run
-  records. Adapters do not.
-- Records outlive their tasks. `agentlease exec` leaves its record at
-  `handoffPrepared` forever, and a killed run keeps its last
-  state.
-- Wait records say since when a process waits, but a killed process leaves its own
-  behind, and tools built with an older AgentLease write none.
-- A lock file describes its last exclusive owner, who may be long gone. Shared
-  owners do not write to it.
+The order describes admission precedence. Unrelated requests and shared
+readers can proceed together, a partial acquisition must finish, and an
+older tool may jump ahead. A run record, lock label or process ID alone
+cannot establish ownership. A queued pause has a live pause request. Once
+quiet, match the exclusive owner's run ID to the locked pause control file.
+Both views mark high waiters and distinguish Pausing from Paused.
 
 ## The kernel knows
 
@@ -53,8 +53,9 @@ something it started still holds them five seconds later, the task has ended. An
 interrupted build needs a moment to stop everything, so it does not count before
 that.
 
-One lease keeps a queued task waiting, because AgentLease takes them one at a time.
-That task can be in the way of others through the leases it already has.
+A task may give way before taking its first lease even when that lease is
+free. The wait record identifies the current request. A partial set can
+still be in the way of other tasks through the leases it already has.
 
 ## Names and times
 
@@ -89,6 +90,8 @@ If those tests fail after a system update, look there first.
 The window and the menu bar panel show the same table, `Activity.lines`. A queued
 task hangs from the one that holds its lease. If several share that lease, it hangs
 from the one that has been running longest, and says how many more there are.
+When grouping by holder would invert queue order, show the queue together
+and name the blocker on each affected row.
 
 Nothing moves unless a task starts, ends, or gets a lease:
 

@@ -9,6 +9,8 @@ import Foundation
 var arguments = Array(CommandLine.arguments.dropFirst())
 let registry = arguments.removeFirst()
 let label = arguments.removeFirst()
+let high = arguments.first == "--high"
+if high { arguments.removeFirst() }
 let publishesRecord = arguments.first == "--record"
 if publishesRecord { arguments.removeFirst() }
 let startsChild = arguments.first == "--with-child"
@@ -77,7 +79,7 @@ if attempts > 0 {
 } else {
     try publish(.acquiring)
     print("ready")
-    let lease = try await LeaseSet.acquire(resources, paths: paths, waitSeconds: nil, initialMetadata: metadata)
+    let lease = try await LeaseSet.acquire(resources, paths: paths, waitSeconds: nil, priority: high ? .high : .normal, initialMetadata: metadata)
     if startsChild { try startChild(inheriting: lease) }
     try publish(.running)
     print("acquired")

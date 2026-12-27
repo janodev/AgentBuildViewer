@@ -39,6 +39,17 @@ extension Activity {
 
         // The last of these only matters for tasks that wait for each other, which hang from nothing.
         for task in ended + executing + blocked[nil, default: []] + queued { list(task, under: nil, nesting: []) }
+        // A tree can put a low-priority sibling before an earlier waiter
+        // under another holder. Keep the order and spell out the dependency.
+        let ordered = queued
+        if ordered.contains(where: { $0.wait != nil }),
+           lines.filter({ $0.task.phase == .queued }).map(\.id) != ordered.map(\.id) {
+            return (ended + executing + ordered).map { task in
+                let lease = task.phase == .queued ? task.blockingLease : mainLease(of: task)
+                return TaskLine(task: task, nesting: [], isBlocking: false, lease: lease?.shortName,
+                                note: note(on: task, under: nil))
+            }
+        }
         return lines
     }
 
@@ -60,7 +71,7 @@ extension Activity {
         if parent != nil { return holders.count > 1 ? "+\(holders.count - 1) more" : nil }
         // Tasks that wait for each other hang from nothing.
         if let first = holders.first { return "behind \(first.name)" }
-        // Without a mode, the lease was just released, so the task takes it within an instant.
+        // Courtesy can leave a resource free while a task waits.
         return lease.mode == nil ? nil : "holder unknown"
     }
 }

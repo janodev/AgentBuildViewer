@@ -4,8 +4,7 @@ import Foundation
 
 /// The tasks coordinated through AgentLease at one moment.
 public struct Activity: Equatable, Sendable {
-    /// The ones that have been in their phase longest come first. For queued tasks that is not an
-    /// order: when a lease is released, any waiting task can take it.
+    /// Observation order. Use queued for admission order.
     public let tasks: [AgentTask]
 
     public static let idle = Activity(tasks: [])
@@ -13,7 +12,15 @@ public struct Activity: Equatable, Sendable {
     public var isIdle: Bool { tasks.isEmpty }
     public var ended: [AgentTask] { tasks.filter { $0.phase == .ended } }
     public var executing: [AgentTask] { tasks.filter { $0.phase == .executing } }
-    public var queued: [AgentTask] { tasks.filter { $0.phase == .queued } }
+    public var queued: [AgentTask] {
+        tasks.filter { $0.phase == .queued }.sorted { lhs, rhs in
+            guard let left = lhs.wait else { return false }
+            guard let right = rhs.wait else { return true }
+            return left.precedes(right)
+        }
+    }
+
+    public var pause: AgentTask? { tasks.first { $0.isPause } }
 
     public init(tasks: [AgentTask]) {
         self.tasks = tasks
@@ -68,10 +75,14 @@ public struct AgentTask: Equatable, Identifiable, Sendable {
     /// The AgentLease run, for tasks that publish a run record.
     public let runID: String?
     public let hasEnded: Bool
+    public let wait: WaitRecord?
+    public let isPause: Bool
+    public var isHighPriority: Bool { !isPause && wait?.priority == .high }
 
     public init(
         id: ProcessIdentity, title: String, pid: pid_t, executable: String, command: String, directory: String?,
-        project: Project?, phaseStart: PhaseStart, leases: [Lease], runID: String?, hasEnded: Bool
+        project: Project?, phaseStart: PhaseStart, leases: [Lease], runID: String?, hasEnded: Bool,
+        wait: WaitRecord? = nil, isPause: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -84,6 +95,8 @@ public struct AgentTask: Equatable, Identifiable, Sendable {
         self.leases = leases
         self.runID = runID
         self.hasEnded = hasEnded
+        self.wait = wait
+        self.isPause = isPause
     }
 
     /// A task with anything left to wait for is queued, even if it already holds other leases.
@@ -96,6 +109,9 @@ public struct AgentTask: Equatable, Identifiable, Sendable {
     /// contended leases it is the first.
     public var blockingLease: Lease? {
         let waiting = leases.filter { !$0.isHeld }
+        if let current = wait?.current, let lease = waiting.first(where: { $0.name == current.resource.value }) {
+            return lease
+        }
         return waiting.first { $0.mode != nil } ?? waiting.first
     }
 }
@@ -136,7 +152,7 @@ public struct Lease: Equatable, Identifiable, Sendable {
     public var displayName: String { name ?? "unnamed resource \(id.digest.prefix(8))" }
 
     /// The readable start of a resource name, without the paths, digests, and device identifiers
-    /// that adapters append: `abdiff:cache:/Users/…` becomes `abdiff:cache`.
+    /// that adapters append: `example:cache:/Users/…` becomes `example:cache`.
     public var shortName: String {
         guard let name else { return displayName }
         let words = name.split(separator: ":").prefix { part in

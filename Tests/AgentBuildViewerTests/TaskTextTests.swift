@@ -5,25 +5,25 @@ import LeaseActivity
 import Testing
 
 struct TaskTextTests {
-    private let compile = lease("host:compile"), cache = lease("abdiff:cache:/Users/me/ABDiff")
+    private let compile = lease("host:compile"), cache = lease("example:cache:/Users/me/Example")
 
     @Test func theSpokenDescriptionSaysWhyATaskWaits() {
-        let build = task(1, "ABDiff build", [compile]), tests = task(2, "Tests", [compile], project: Project(name: "ABDiff", worktree: "fonts"))
+        let build = task(1, "Example build", [compile]), tests = task(2, "Tests", [compile], project: Project(name: "Example", worktree: "fonts"))
         func spoken(_ holders: AgentTask...) -> String {
             let waiting = task(3, "Waiting", [awaited(compile, holders.map(\.id))])
             return Activity(tasks: holders + [waiting]).spokenDescription(of: waiting)
         }
-        #expect(spoken(build) == "Waiting, Queued, waiting for host:compile, held by ABDiff build")
-        #expect(spoken(build, tests) == "Waiting, Queued, waiting for host:compile, held by ABDiff build and Tests (ABDiff, fonts)")
+        #expect(spoken(build) == "Waiting, Queued, waiting for host:compile, held by Example build")
+        #expect(spoken(build, tests) == "Waiting, Queued, waiting for host:compile, held by Example build and Tests (Example, fonts)")
         #expect(spoken() == "Waiting, Queued, waiting for host:compile")
     }
 
     @Test func theSpokenDescriptionNamesEveryLeaseInUse() {
         let unnamed = Lease(id: LockID(registry: "/registry", digest: "0123456789"), name: nil, isHeld: true, mode: .shared, holders: [])
         // The caches of two worktrees differ only in the path.
-        let build = task(1, "Build", [cache, lease("abdiff:cache:/Users/me/fonts"), unnamed, compile])
+        let build = task(1, "Build", [cache, lease("example:cache:/Users/me/fonts"), unnamed, compile])
         let tests = task(2, "Tests", [awaited(compile, [build.id])])
-        #expect(Activity(tasks: [build, tests]).spokenDescription(of: build) == "Build, Executing, using abdiff:cache and host:compile, 1 waiting")
+        #expect(Activity(tasks: [build, tests]).spokenDescription(of: build) == "Build, Executing, using example:cache and host:compile, 1 waiting")
         let reader = task(3, "Reader", [unnamed])
         #expect(Activity(tasks: [reader]).spokenDescription(of: reader) == "Reader, Executing, using unnamed resource 01234567")
         let ended = task(4, "Build", [compile], hasEnded: true)
@@ -31,11 +31,11 @@ struct TaskTextTests {
     }
 
     @Test(arguments: [
-        ("ABDiff build", "ABDiff", nil, nil),
+        ("Example build", "Example", nil, nil),
         ("Compile agentbuild", "AgentBuild", nil, nil),
-        ("ABDiff build", "ABDiff", "fonts", "fonts"),
-        ("swift build", "MDVault", nil, "MDVault"),
-        ("swift build", "MDVault", "fonts", "MDVault, fonts"),
+        ("Example build", "Example", "fonts", "fonts"),
+        ("swift build", "Sample", nil, "Sample"),
+        ("swift build", "Sample", "fonts", "Sample, fonts"),
         // "build" contains "ui", but does not name it.
         ("swift build", "ui", nil, "ui")
     ] as [(String, String, String?, String?)])

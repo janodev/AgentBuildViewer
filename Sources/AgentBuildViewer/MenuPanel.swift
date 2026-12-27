@@ -15,6 +15,7 @@ struct MenuBarLabel: View {
     }
 
     private var symbol: String {
+        if let pause = activity.pause { return pause.phase == .queued ? "pause.circle" : "pause.circle.fill" }
         if !activity.ended.isEmpty { return "exclamationmark.triangle.fill" }
         return activity.executing.isEmpty ? "hammer" : "hammer.fill"
     }

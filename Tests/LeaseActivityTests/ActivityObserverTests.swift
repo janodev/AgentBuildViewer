@@ -16,6 +16,49 @@ struct ActivityObserverTests {
         observer = ActivityObserver { [root = registry.root] in $0 == root }
     }
 
+    @Test func rankComesFromTheLockedWaitRecordAndMatchesTheNextOwner() async throws {
+        let holder = try LeaseFixture(registry, "Holder", "+test:a")
+        _ = try await holder.line("acquired")
+        let first = try LeaseFixture(registry, "First", "+test:a")
+        _ = try await observer.observe { $0.queued.first?.wait != nil }
+        let second = try LeaseFixture(registry, "Second", "+test:a")
+        _ = try await observer.observe { $0.queued.compactMap(\.wait).count == 2 }
+        let high = try LeaseFixture(registry, "Important", "--high", "+test:a")
+        let activity = try await observer.observe { $0.queued.first?.isHighPriority == true }
+        #expect(activity.queued.map(\.title) == ["Important", "First", "Second"])
+        holder.release()
+        _ = try await high.line("acquired")
+        high.release()
+        _ = try await first.line("acquired")
+        first.release()
+        _ = try await second.line("acquired")
+    }
+
+    @Test func pauseIsDistinguishedFromAnOrdinaryLabelWhileDrainingAndHolding() async throws {
+        let holder = try LeaseFixture(registry, "Pause", "+host:compile")
+        _ = try await holder.line("acquired")
+        let initial = try await observer.observe { $0.executing.count == 1 }
+        #expect(initial.pause == nil)
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/env")
+        process.arguments = ["agentlease", "pause"]
+        var environment = ProcessInfo.processInfo.environment
+        environment[ChildEnvironment.heldResourcesKey] = nil
+        environment[AgentLeasePaths.homeEnvironmentKey] = registry.root
+        process.environment = environment
+        try process.run()
+        defer { if process.isRunning { process.terminate() } }
+        let draining = try await observer.observe { $0.pause?.phase == .queued }
+        #expect(draining.pause?.title == "Pausing")
+        #expect(draining.pause?.isHighPriority == false)
+        holder.release()
+        let quiet = try await observer.observe { $0.pause?.phase == .executing }
+        #expect(quiet.pause?.title == "Paused")
+        #expect(quiet.pause?.leases.count == LeasePolicy.standard.resources.count)
+        process.terminate()
+        _ = try await observer.observe { $0.isIdle }
+    }
+
     @Test func anAdapterThatPublishesNoRecordIsQueuedBehindTheTaskHoldingItsLease() async throws {
         let first = try LeaseFixture(registry, "First", "+test:a")
         _ = try await first.line("acquired")
@@ -40,6 +83,9 @@ struct ActivityObserverTests {
         _ = try await holder.line("acquired")
         let waiter = try LeaseFixture(registry, "Waiter", "--record", "+test:a")
         _ = try await waiter.line("ready")
+        // The helper prints ready before it calls acquire. Wait for publication
+        // before taking the upper bound on the actual queue start.
+        _ = try await observer.observe { $0.queued.first?.wait != nil }
         let ready = Date()
         try await Task.sleep(for: .milliseconds(200))
 

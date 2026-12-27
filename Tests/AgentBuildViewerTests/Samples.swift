@@ -1,3 +1,4 @@
+import AgentLeaseCore
 import Darwin
 import Foundation
 import LeaseActivity
@@ -11,12 +12,12 @@ func awaited(_ lease: Lease, _ holders: [AgentTask.ID]) -> Lease {
 }
 
 func task(
-    _ pid: pid_t, _ title: String, _ leases: [Lease], project: Project? = nil, hasEnded: Bool = false
+    _ pid: pid_t, _ title: String, _ leases: [Lease], project: Project? = nil, hasEnded: Bool = false, wait: WaitRecord? = nil
 ) -> AgentTask {
     AgentTask(
         id: identity(pid), title: title, pid: pid,
         executable: "swift", command: "", directory: nil, project: project,
-        phaseStart: PhaseStart(date: .now, isExact: true), leases: leases, runID: nil, hasEnded: hasEnded
+        phaseStart: PhaseStart(date: .now, isExact: true), leases: leases, runID: nil, hasEnded: hasEnded, wait: wait
     )
 }
 

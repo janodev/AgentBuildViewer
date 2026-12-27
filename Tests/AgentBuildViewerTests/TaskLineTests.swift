@@ -1,10 +1,27 @@
 @testable import AgentBuildViewer
+import AgentLeaseCore
+import Foundation
 import LeaseActivity
 import Testing
 
 struct TaskLineTests {
     private let compile = lease("host:compile"), test = lease("host:test", mode: .shared)
-    private let cache = lease("abdiff:cache:/Users/me/ABDiff"), graph = lease("abdiff:graph:/Users/me/ABDiff", mode: .shared)
+    private let cache = lease("example:cache:/Users/me/Example"), graph = lease("example:graph:/Users/me/Example", mode: .shared)
+
+    @Test func queueOrderWinsWhenTwoHoldersHaveDifferentPrioritiesBehindThem() throws {
+        func wait(_ priority: String) throws -> WaitRecord {
+            let json = #"{"schemaVersion":1,"coordinatorPID":1,"resourceLeases":[],"priority":"\#(priority)","ticket":1,"startedAt":""}"#
+            return try JSONDecoder().decode(WaitRecord.self, from: Data(json.utf8))
+        }
+        let build = task(1, "Compile", [compile])
+        let tests = task(2, "Tests", [test])
+        let first = task(3, "First", [awaited(compile, [build.id])], wait: try wait("normal"))
+        let high = task(4, "Important", [awaited(test, [tests.id])], wait: try wait("high"))
+        let activity = Activity(tasks: [build, tests, first, high])
+        #expect(activity.lines.map(\.task.title) == ["Compile", "Tests", "Important", "First"])
+        #expect(activity.lines.last?.note == "behind Compile")
+        #expect(activity.spokenDescription(of: high).contains("high priority"))
+    }
 
     @Test func aTaskHangsFromTheOneInItsWay() {
         let build = task(1, "Build", [compile, graph]), tests = task(2, "Tests", [test])
@@ -24,15 +41,15 @@ struct TaskLineTests {
         #expect(Activity(tasks: [build, first]).lines.map(\.lease) == ["host:compile", nil])
         // A line names one lease. A task that waits for another one of the same build says so.
         let second = task(3, "Second", [awaited(graph, [build.id])])
-        #expect(Activity(tasks: [build, first, second]).lines.map(\.lease) == ["host:compile", nil, "abdiff:graph"])
+        #expect(Activity(tasks: [build, first, second]).lines.map(\.lease) == ["host:compile", nil, "example:graph"])
     }
 
     @Test func aTaskNamesTheLeaseThatOthersWantOrCouldWant() {
         let build = task(1, "Build", [graph, cache, compile])
         #expect(Activity(tasks: [build]).lines[0].lease == "host:compile")
-        #expect(Activity(tasks: [build, task(2, "Writer", [awaited(graph, [build.id])])]).lines[0].lease == "abdiff:graph")
-        #expect(Activity(tasks: [task(3, "Build", [graph, cache])]).lines[0].lease == "abdiff:cache")
-        #expect(Activity(tasks: [task(4, "Reader", [graph])]).lines[0].lease == "abdiff:graph")
+        #expect(Activity(tasks: [build, task(2, "Writer", [awaited(graph, [build.id])])]).lines[0].lease == "example:graph")
+        #expect(Activity(tasks: [task(3, "Build", [graph, cache])]).lines[0].lease == "example:cache")
+        #expect(Activity(tasks: [task(4, "Reader", [graph])]).lines[0].lease == "example:graph")
     }
 
     @Test func aTaskBehindSeveralHangsFromTheFirstAndCountsTheRest() {

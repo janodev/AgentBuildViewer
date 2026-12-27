@@ -6,8 +6,8 @@
   `--wait-seconds 0` fails if its lease is taken at that moment.
 - Decide whether a task is alive from the kernel, never from a run record or
   lock metadata. Both outlive the tasks they describe.
-- Do not show queue positions or predict which task goes next. AgentLease has no
-  order.
+- Order ranked waiters by the live AgentLease ticket and priority. Preserve
+  holder relationships where compatible. Never assign ranks to legacy records.
 - Design for someone who uses the app every day. Leave out explanations and
   anything the table already shows, and do not let rows or columns move when only
   the time changes.

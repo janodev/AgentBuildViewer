@@ -77,6 +77,8 @@ public actor ActivityObserver {
         let record: RunRecordIndex.Entry?
         /// When the current wait began, if the registry says so.
         let waitingSince: Date?
+        let wait: WaitRecord?
+        let isPause: Bool
         /// The process that took the leases, if it is gone and `pid` is something it started.
         let departedCoordinator: pid_t?
     }
@@ -87,21 +89,32 @@ public actor ActivityObserver {
             .compactMap { self.records[$0]?.entry(for: process, digests: digests) }.first
         let waitingSince = claim.waiting.compactMap { waits[$0.registry]?.start(for: process, digests: [$0.digest]) }.min()
         let owners = claim.held.compactMap { locks[$0]?.owner }
+        let wait = Set(claim.waiting.map(\.registry)).compactMap { registry in
+            waits[registry]?.liveWait(for: process, digests: Set(claim.waiting.filter { $0.registry == registry }.map(\.digest)))
+        }.min { $0.precedes($1) }
+        let isPause = wait?.isPause == true || claim.held.contains { lock in
+            guard let owner = locks[lock]?.owner, owner.label == "Pause", owner.coordinatorPID == process.pid else {
+                return false
+            }
+            return PauseSession.activeID(stateRoot: lock.registry) == owner.runID
+        }
         let arguments = CommandText.requested(Kernel.arguments(of: process.pid))
         let directory = record?.record.workingDirectory ?? Kernel.workingDirectory(of: process.pid)
         let project = directory.flatMap(project(at:))
         // An adapter labels each phase it runs. The label of its first lease describes the whole task.
-        let label = record?.record.label ?? owners.min { $0.acquiredAt < $1.acquiredAt }?.label
+        let label = record?.record.label ?? wait?.label ?? owners.min { $0.acquiredAt < $1.acquiredAt }?.label
         let coordinators = owners.map(\.coordinatorPID) + [record?.record.coordinatorPID].compactMap(\.self)
         return Draft(
             pid: process.pid,
             claim: claim,
-            title: CommandText.title(arguments, label: label, project: project?.name),
+            title: isPause ? (claim.waiting.isEmpty ? "Paused" : "Pausing") : CommandText.title(arguments, label: label, project: project?.name),
             arguments: arguments,
             directory: directory,
-            project: project,
+            project: isPause ? nil : project,
             record: record,
             waitingSince: waitingSince,
+            wait: wait,
+            isPause: isPause,
             departedCoordinator: coordinators.first { $0 != process.pid && Kernel.process($0) == nil }
         )
     }
@@ -131,7 +144,9 @@ public actor ActivityObserver {
             phaseStart: departure ?? phaseStart(id, draft, locks: locks, now: now),
             leases: leases.sorted { ($0.displayName, $0.id.registry) < ($1.displayName, $1.id.registry) },
             runID: draft.record?.record.runID,
-            hasEnded: departure != nil
+            hasEnded: departure != nil,
+            wait: draft.wait,
+            isPause: draft.isPause
         )
     }
 

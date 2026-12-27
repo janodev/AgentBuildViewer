@@ -9,6 +9,7 @@ import Foundation
 struct WaitRecordIndex {
     private struct Entry {
         let pid: pid_t
+        let hasTicket: Bool
         let digests: Set<String>
         let resourceNames: [String]
         let startedAt: Date
@@ -47,12 +48,25 @@ struct WaitRecordIndex {
         .map(\.startedAt).max()
     }
 
+    /// Legacy files can describe a start time but never confer rank. A kill
+    /// leaves directory timestamps unchanged, so recheck the kernel each poll.
+    func liveWait(for process: ProcessIdentity, digests: Set<String>) -> WaitRecord? {
+        entries.compactMap { name, entry -> WaitRecord? in
+            guard let entry, entry.hasTicket, entry.pid == process.pid,
+                  !entry.digests.isDisjoint(with: digests),
+                  let live = WaitRecord.live(at: directory + "/" + name),
+                  live.coordinatorPID == process.pid else { return nil }
+            return live
+        }.min { $0.precedes($1) }
+    }
+
     private func read(_ name: String) -> Entry? {
         guard let data = FileManager.default.contents(atPath: "\(directory)/\(name)"),
               let record = try? JSONDecoder().decode(WaitRecord.self, from: data),
               let startedAt = RunRecordIndex.date(record.startedAt) else { return nil }
         return Entry(
             pid: record.coordinatorPID,
+            hasTicket: record.ticket != nil,
             digests: Set(record.resourceLeases.map(\.resource.lockDigest)),
             resourceNames: record.resourceLeases.map(\.resource.value),
             startedAt: startedAt

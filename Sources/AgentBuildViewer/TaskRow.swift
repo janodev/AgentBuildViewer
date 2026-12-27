@@ -30,6 +30,15 @@ struct TaskRow: View {
         HStack(alignment: .firstTextBaseline, spacing: columns.spacing) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if line.nesting.isEmpty { PhaseMark(phase: task.phase) }
+                if task.isHighPriority {
+                    Text("High")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(.orange.opacity(0.13), in: Capsule())
+                        .fixedSize()
+                }
                 name
             }
             .frame(maxWidth: .infinity, alignment: .leading)
