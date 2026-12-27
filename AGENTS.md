@@ -1,14 +1,17 @@
 # Development
 
 - Start with `Docs/design.md`.
-- The viewer observes and can launch only agentlease pause and resume for control.
-  The pause must survive quitting the viewer. Never take a lock, signal a process,
-  or write to a registry from the app, even briefly. A build started with
-  `--wait-seconds 0` fails if its lease is taken at that moment.
+- The viewer observes and can launch only `agentlease pause`, `agentlease resume`
+  and `agentlease promote <wait-id>` for control. Run Next uses the exact registry
+  and UUID of the observed live wait. Never look up a replacement by PID, row,
+  label or run. The pause must survive quitting the viewer. Never take a lock,
+  signal a process or write to a registry from the app, even briefly. A build
+  started with `--wait-seconds 0` fails if its lease is taken at that moment.
 - Decide whether a task is alive from the kernel, never from a run record or
   lock metadata. Both outlive the tasks they describe.
-- Order ranked waiters by the live AgentLease ticket and priority. Preserve
-  holder relationships where compatible. Never assign ranks to legacy records.
+- Use AgentLease's live order of pause, Run Next, high, normal, then the
+  original ticket. Preserve holder relationships where compatible. Never
+  promote stopped tasks, pauses or tasks without a live, actionable wait.
 - Design for someone who uses the app every day. Leave out explanations and
   anything the table already shows, and do not let rows or columns move when only
   the time changes.

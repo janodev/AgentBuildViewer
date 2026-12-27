@@ -9,8 +9,11 @@ struct TaskLineTests {
     private let cache = lease("example:cache:/Users/me/Example"), graph = lease("example:graph:/Users/me/Example", mode: .shared)
 
     @Test func queueOrderWinsWhenTwoHoldersHaveDifferentPrioritiesBehindThem() throws {
-        func wait(_ priority: String) throws -> WaitRecord {
-            let json = #"{"schemaVersion":1,"coordinatorPID":1,"resourceLeases":[],"priority":"\#(priority)","ticket":1,"startedAt":""}"#
+        func wait(_ priority: String, promoted: Bool = false) throws -> WaitRecord {
+            let json = #"""
+            {"schemaVersion":2,"coordinatorPID":1,"resourceLeases":[],"priority":"\#(priority)",
+             "ticket":1,"startedAt":"","isPromoted":\#(promoted)}
+            """#
             return try JSONDecoder().decode(WaitRecord.self, from: Data(json.utf8))
         }
         let build = task(1, "Compile", [compile])
@@ -21,6 +24,12 @@ struct TaskLineTests {
         #expect(activity.lines.map(\.task.title) == ["Compile", "Tests", "Important", "First"])
         #expect(activity.lines.last?.note == "behind Compile")
         #expect(activity.spokenDescription(of: high).contains("high priority"))
+
+        let next = task(5, "Chosen", [awaited(compile, [build.id])], wait: try wait("normal", promoted: true))
+        let promoted = Activity(tasks: [build, tests, first, high, next])
+        #expect(promoted.lines.map(\.task.title) == ["Compile", "Tests", "Chosen", "Important", "First"])
+        #expect(promoted.spokenDescription(of: next).contains("Run Next"))
+        #expect(first.promotionTarget == nil)
     }
 
     @Test func aTaskHangsFromTheOneInItsWay() {

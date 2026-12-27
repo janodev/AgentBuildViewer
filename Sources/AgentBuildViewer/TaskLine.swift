@@ -12,6 +12,15 @@ struct TaskLine: Identifiable {
     let note: String?
 
     var id: AgentTask.ID { task.id }
+
+    /// Keep a selection tied to the task, but never let SwiftUI retarget
+    /// an open context menu when this process queues for its next phase.
+    struct MenuID: Hashable {
+        let process: AgentTask.ID
+        let wait: String?
+    }
+
+    var menuID: MenuID { MenuID(process: id, wait: task.wait?.id) }
 }
 
 extension Activity {

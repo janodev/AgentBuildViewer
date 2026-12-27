@@ -6,13 +6,23 @@ struct TaskRows<Row: View>: View {
     let activity: Activity
     let width: CGFloat
     let showsOrigin: Bool
+    let control: LeaseControl
     /// Turns a row into something to select or to click.
     @ViewBuilder let row: (AgentTask, TaskRow) -> Row
 
     var body: some View {
         let columns = TaskColumns(rowWidth: width, showsOrigin: showsOrigin)
         ForEach(activity.lines) { line in
+            let target = line.task.promotionTarget
             row(line.task, TaskRow(line: line, activity: activity, columns: columns, showsOrigin: showsOrigin))
+                .contentShape(.rect)
+                .contextMenu {
+                    if let target { RunNextButton(target: target, control: control) }
+                }
+                .accessibilityActions {
+                    if let target { RunNextButton(target: target, control: control) }
+                }
+                .id(line.menuID)
         }
     }
 }
@@ -30,15 +40,7 @@ struct TaskRow: View {
         HStack(alignment: .firstTextBaseline, spacing: columns.spacing) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if line.nesting.isEmpty { PhaseMark(phase: task.phase) }
-                if task.isHighPriority {
-                    Text("High")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.orange)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(.orange.opacity(0.13), in: Capsule())
-                        .fixedSize()
-                }
+                if task.isPromoted || task.isHighPriority { PriorityBadge(isPromoted: task.isPromoted) }
                 name
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -77,6 +79,25 @@ struct TaskRow: View {
             .fontWeight(task.phase == .queued ? .regular : .semibold)
         let rest = [showsOrigin && columns.origin == nil ? task.origin : nil, line.note].compactMap(\.self)
         return rest.isEmpty ? title : Text("\(title)  \(Text(rest.joined(separator: "  ")).foregroundStyle(.supporting))")
+    }
+}
+
+/// Selection uses the user's accent color, which could be the badge's own color.
+private struct PriorityBadge: View {
+    let isPromoted: Bool
+    @Environment(\.backgroundProminence) private var prominence
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let color: Color = isPromoted ? .blue : .orange
+        let text = scheme == .light ? color.mix(with: .black, by: 0.4) : color
+        Text(isPromoted ? "Run Next" : "High")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(prominence == .increased ? .white : text)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(prominence == .increased ? Color.black.opacity(0.25) : color.opacity(0.13), in: Capsule())
+            .fixedSize()
     }
 }
 

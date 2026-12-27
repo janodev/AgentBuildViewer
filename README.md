@@ -4,14 +4,18 @@ Shows which [AgentBuild](https://github.com/janodev/agentbuild) and
 [AgentLease](https://github.com/janodev/agentlease) tasks are executing on this
 Mac, and which ones wait for them.
 
-![Window showing a high-priority performance test waiting for compilation](Docs/window.png)
+![Window showing a Run Next build ahead of a high-priority performance test](Docs/window.png)
 
-Queued work follows AgentLease precedence, with pause first, then high
-priority, then normal, oldest first among equals. Stopped waiters appear
-last until continued. They keep any leases they already hold. A High badge marks
-important waiters. Pausing means work is draining. Paused means every
-policy resource is held. Tasks indent under their holder when that preserves
-queue order. Conflicting high requests can keep normal tasks waiting indefinitely.
+Right-click a waiting task in the window or menu bar panel and choose
+**Run Next**. You can also select the task and use the button in its details.
+Only that wait moves up. The same build can queue again for a later phase.
+
+The order is **Pause → Run Next → high → normal**, oldest first among equals.
+Run Next and High have badges. Stopped waiters appear last until continued
+and keep any leases they hold. Pausing means work is draining. Paused means
+every policy resource is held. Tasks indent under their holder when that
+preserves queue order. Compatible work can run concurrently. A continuous
+stream of higher-ranked requests can keep lower ranks waiting indefinitely.
 
 - The number beside the menu bar icon counts the tasks that wait. Closing the window
   leaves the app in the menu bar.
@@ -21,7 +25,8 @@ queue order. Conflicting high requests can keep normal tasks waiting indefinitel
 - A red triangle marks a task that ended while a process it started, named beside it,
   still holds the lease.
 
-The viewer never takes a lease, so it cannot delay a build or make one fail.
+Observing the queue never takes a lease or delays a build. For controls,
+the viewer runs `agentlease` as a separate process.
 
 ## Install
 
@@ -31,6 +36,8 @@ make run       # Or build it into dist/ and open it from there
 ```
 
 It needs macOS 27, Xcode 27, and `agentlease` on the `PATH`.
+Drain the queue and switch the CLI, every linked tool, adapters and viewer
+together. Run Next requires schema 2 wait records throughout.
 
 If an adapter includes the `agentlease` digest in its build identity, wait
 for affected sessions to finish before replacing that binary. Otherwise
@@ -47,6 +54,11 @@ and block new policy work. **Resume** cancels a pending pause or ends a
 completed one. Quitting the viewer leaves the pause in place. You can also
 run `agentlease resume` in the same registry from Terminal.
 
-Install a version of AgentLease with pause and resume support before running
-the viewer. It looks on PATH and in ~/Developer/tools. The buttons target
-AGENTLEASE_COMPILE_HOME, then AGENTLEASE_HOME, then the default ~/.agentlease.
+Pause is disabled when the list is empty. Resume remains available while
+a pause is active.
+
+The viewer looks for `agentlease` on `PATH` and in `~/Developer/tools`.
+Pause and Resume target `AGENTLEASE_COMPILE_HOME`, then `AGENTLEASE_HOME`,
+then the default `~/.agentlease`. Run Next always uses the registry of the
+selected wait. Technical Details shows the UUID for `agentlease promote <wait-id>`
+and identifies the wait registry when a task uses more than one.

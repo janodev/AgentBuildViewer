@@ -54,6 +54,12 @@ public struct ProcessIdentity: Hashable, Sendable {
     }
 }
 
+/// Both pieces come from one observed wait. A process, task or row can outlive it.
+public struct PromotionTarget: Hashable, Sendable {
+    public let registry: String
+    public let waitID: UUID
+}
+
 /// The work of one process that takes leases, such as one `agentbuild` invocation.
 public struct AgentTask: Equatable, Identifiable, Sendable {
     public enum Phase: Sendable {
@@ -78,14 +84,25 @@ public struct AgentTask: Equatable, Identifiable, Sendable {
     public let runID: String?
     public let hasEnded: Bool
     public let wait: WaitRecord?
+    public let waitRegistry: String?
     public let isPause: Bool
     public let isStopped: Bool
     public var isHighPriority: Bool { wait?.isPause != true && wait?.priority == .high }
+    public var isPromoted: Bool { wait?.isPromoted == true }
+
+    public var promotionTarget: PromotionTarget? {
+        guard phase == .queued, !isStopped, !isPause, let wait, wait.isPause == false, !wait.isPromoted,
+              wait.coordinatorPID == pid, let registry = waitRegistry,
+              let id = wait.id.flatMap(UUID.init(uuidString:)), let resource = wait.current?.resource,
+              leases.contains(where: { !$0.isHeld && $0.id.registry == registry && $0.id.digest == resource.lockDigest })
+        else { return nil }
+        return PromotionTarget(registry: registry, waitID: id)
+    }
 
     public init(
         id: ProcessIdentity, title: String, pid: pid_t, executable: String, command: String, directory: String?,
         project: Project?, phaseStart: PhaseStart, leases: [Lease], runID: String?, hasEnded: Bool,
-        wait: WaitRecord? = nil, isPause: Bool = false, isStopped: Bool = false
+        wait: WaitRecord? = nil, waitRegistry: String? = nil, isPause: Bool = false, isStopped: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -99,6 +116,7 @@ public struct AgentTask: Equatable, Identifiable, Sendable {
         self.runID = runID
         self.hasEnded = hasEnded
         self.wait = wait
+        self.waitRegistry = waitRegistry
         self.isPause = isPause
         self.isStopped = isStopped
     }
@@ -113,7 +131,9 @@ public struct AgentTask: Equatable, Identifiable, Sendable {
     /// contended leases it is the first.
     public var blockingLease: Lease? {
         let waiting = leases.filter { !$0.isHeld }
-        if let current = wait?.current, let lease = waiting.first(where: { $0.name == current.resource.value }) {
+        if let current = wait?.current, let lease = waiting.first(where: {
+            $0.id.digest == current.resource.lockDigest && (waitRegistry == nil || $0.id.registry == waitRegistry)
+        }) {
             return lease
         }
         return waiting.first { $0.mode != nil } ?? waiting.first

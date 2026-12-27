@@ -81,6 +81,7 @@ public actor ActivityObserver {
         /// When the current wait began, if the registry says so.
         let waitingSince: Date?
         let wait: WaitRecord?
+        let waitRegistry: String?
         let isPause: Bool
         let isStopped: Bool
         /// The process that took the leases, if it is gone and `pid` is something it started.
@@ -94,9 +95,12 @@ public actor ActivityObserver {
             .compactMap { self.records[$0]?.entry(for: process, digests: digests) }.first
         let waitingSince = claim.waiting.compactMap { waits[$0.registry]?.start(for: process, digests: [$0.digest]) }.min()
         let owners = claim.held.compactMap { locks[$0]?.owner }
-        let wait = Set(claim.waiting.map(\.registry)).compactMap { registry in
-            waits[registry]?.liveWait(for: process, digests: Set(claim.waiting.filter { $0.registry == registry }.map(\.digest)))
-        }.min { $0.precedes($1) }
+        // A task can hold a slot in one registry and wait for a host lease in another.
+        let observed = Set(claim.waiting.map(\.registry)).compactMap { registry in
+            let pending = Set(claim.waiting.filter { $0.registry == registry }.map(\.digest))
+            return waits[registry]?.liveWait(for: process, digests: pending).map { (record: $0, registry: registry) }
+        }.min { $0.record.precedes($1.record) }
+        let wait = observed?.record
         let isPause = wait?.isPause == true || claim.held.contains { lock in
             guard let owner = locks[lock]?.owner, owner.label == "Pause", owner.coordinatorPID == process.pid else {
                 return false
@@ -120,8 +124,9 @@ public actor ActivityObserver {
             directory: directory,
             project: isPause ? nil : project,
             record: record,
-            waitingSince: waitingSince,
+            waitingSince: wait.flatMap { RunRecordIndex.date($0.startedAt) } ?? waitingSince,
             wait: wait,
+            waitRegistry: observed?.registry,
             isPause: localPause,
             isStopped: node.isStopped,
             departedCoordinator: coordinators.first { $0 != process.pid && Kernel.process($0) == nil }
@@ -133,7 +138,9 @@ public actor ActivityObserver {
         holders: [LockID: [ProcessIdentity]], now: Date
     ) -> AgentTask {
         let leases = draft.claim.held.union(draft.claim.waiting).map { lock in
-            let requested = draft.wait?.resourceLeases.first { $0.resource.value == names[lock.digest] }
+            let requested = draft.wait?.resourceLeases.first {
+                lock.registry == draft.waitRegistry && $0.resource.lockDigest == lock.digest
+            }
             let compatible = requested?.mode == .shared && locks[lock]?.mode == .shared
             return Lease(
                 id: lock,
@@ -157,6 +164,7 @@ public actor ActivityObserver {
             runID: draft.record?.record.runID,
             hasEnded: departure != nil,
             wait: draft.wait,
+            waitRegistry: draft.waitRegistry,
             isPause: draft.isPause,
             isStopped: draft.isStopped
         )
@@ -171,7 +179,7 @@ public actor ActivityObserver {
             // asked to run.
             let asked = draft.claim.held.isEmpty ? draft.record?.startedAt : nil
             let evidence = (draft.waitingSince ?? asked).map { PhaseStart(date: $0, isExact: true) }
-            return timeline.start(of: id, phase: .queued, evidence: evidence, now: now)
+            return timeline.start(of: id, phase: .queued, waitID: draft.wait?.id, evidence: evidence, now: now)
         }
         // The later of getting its last exclusive lease and starting its command is when
         // everything was in place. A shared lease only says that it was in place by then.

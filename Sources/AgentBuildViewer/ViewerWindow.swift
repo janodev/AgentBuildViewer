@@ -12,7 +12,7 @@ struct ViewerWindow: View {
     let activity: Activity?
     @Binding var selection: AgentTask.ID?
     let showsOrigin: Bool
-    let pause: PauseControl
+    let control: LeaseControl
     /// The selected task as last seen, so that its details do not disappear with it.
     @State private var lastSeen: AgentTask?
     @State private var tableWidth: CGFloat = 460
@@ -26,7 +26,7 @@ struct ViewerWindow: View {
                 table
                 Divider()
                 // In the toolbar these controls overflow at the default window width.
-                PauseButton(control: pause, hasTasks: activity?.isIdle == false)
+                PauseButton(control: control, hasTasks: activity?.isIdle == false)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Self.margins / 2)
                     .padding(.vertical, 9)
@@ -74,15 +74,23 @@ struct ViewerWindow: View {
         ScrollViewReader { proxy in
             List(selection: $selection) {
                 if let activity {
-                    TaskRows(activity: activity, width: tableWidth - Self.margins, showsOrigin: showsOrigin) { task, row in row.tag(task.id) }
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(.vertical, 0)
+                    TaskRows(
+                        activity: activity, width: tableWidth - Self.margins, showsOrigin: showsOrigin, control: control
+                    ) { task, row in
+                        row.tag(task.id)
+                    }
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(.vertical, 0)
                 }
             }
             // A scroll bar takes room as soon as it appears, which would push the columns.
             .scrollIndicators(.never)
             .onChange(of: selection) { _, task in
                 if let task { proxy.scrollTo(task) }
+            }
+            .onChange(of: activity?.task(selection)?.isPromoted) { before, after in
+                // The selected wait can jump above the visible rows without a selection change.
+                if before == false, after == true, let selection { proxy.scrollTo(selection) }
             }
         }
         .overlay {
@@ -93,7 +101,7 @@ struct ViewerWindow: View {
     @ViewBuilder
     private var details: some View {
         if let activity, let task = activity.task(selection) ?? lastSeen {
-            TaskInspector(task: task, activity: activity)
+            TaskInspector(task: task, activity: activity, control: control)
         }
     }
 }

@@ -53,10 +53,60 @@ struct ActivityObserverTests {
         #expect(stopped.queued.map(\.title) == ["Peer", "Important"])
         #expect(stopped.queued.last?.isHighPriority == true)
         #expect(stopped.queued.last?.isStopped == true)
+        #expect(stopped.queued.last?.promotionTarget == nil)
         try #require(Darwin.kill(high.pid, SIGCONT) == 0)
         let continued = try await observer.observe { $0.queued.first?.title == "Important" }
         #expect(continued.queued.first?.wait?.ticket == ticket)
         #expect(continued.queued.first?.isStopped == false)
+        #expect(continued.queued.first?.promotionTarget != nil)
+    }
+
+    @Test func runNextReordersALiveWaitAndPredictsTheNextOwner() async throws {
+        let holder = try LeaseFixture(registry, "Holder", "+test:a")
+        _ = try await holder.line("acquired")
+        let high = try LeaseFixture(registry, "High", "--high", "+test:a")
+        _ = try await observer.observe { $0.queued.first?.isHighPriority == true }
+        let project = try TestRegistry()
+        defer { withExtendedLifetime(project) {} }
+        let both = ActivityObserver { [host = registry.root, slot = project.root] in $0 == host || $0 == slot }
+        // Identical resource names and digests, in two unrelated registries.
+        let ordinary = try LeaseFixture(registry, "Ordinary", "--holding", project.root, "+test:a")
+        let initial = try await both.observe { $0.queued.compactMap(\.wait).count == 2 }
+        #expect(initial.queued.map(\.title) == ["High", "Ordinary"])
+        let task = try #require(initial.queued.last)
+        let target = try #require(task.promotionTarget)
+        #expect(initial.executing.first?.promotionTarget == nil)
+        #expect(task.leases.first(where: \.isHeld)?.id.registry == project.root)
+        #expect(task.blockingLease?.id.registry == registry.root)
+        #expect(target.registry == registry.root)
+        #expect(target.waitID.uuidString == task.wait?.id)
+
+        let promote = Process()
+        promote.executableURL = URL(filePath: "/usr/bin/env")
+        promote.arguments = ["agentlease", "promote", target.waitID.uuidString]
+        var environment = ProcessInfo.processInfo.environment
+        environment[ChildEnvironment.heldResourcesKey] = nil
+        environment[AgentLeasePaths.homeEnvironmentKey] = target.registry
+        promote.environment = environment
+        try promote.run()
+        defer { if promote.isRunning { promote.terminate() } }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while promote.isRunning {
+            try #require(ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(promote.terminationStatus == 0)
+        let changed = try await both.observe { $0.queued.first?.isPromoted == true }
+        #expect(changed.queued.first?.id == task.id)
+        #expect(changed.queued.first?.promotionTarget == nil)
+        #expect(changed.queued.map(\.title) == ["Ordinary", "High"])
+        #expect(changed.queued.first?.wait?.ticket == task.wait?.ticket)
+        #expect(changed.queued.first?.phaseStart == task.phaseStart)
+        holder.release()
+        let next = try await observer.observe { $0.executing.first?.pid != holder.pid && !$0.executing.isEmpty }
+        try #require(next.executing.first?.pid == ordinary.pid)
+        ordinary.release()
+        _ = try await high.line("acquired")
     }
 
     @Test func rankComesFromTheLockedWaitRecordAndMatchesTheNextOwner() async throws {
@@ -94,10 +144,13 @@ struct ActivityObserverTests {
         let draining = try await observer.observe { $0.pause?.phase == .queued }
         #expect(draining.pause?.title == "Pausing")
         #expect(draining.pause?.isHighPriority == false)
+        #expect(draining.pause?.promotionTarget == nil)
+        let other = ActivityObserver(controlRoot: registry.root + "/other") { [root = registry.root] in $0 == root }
+        let elsewhere = try await other.observe { $0.queued.first?.title == "Pausing (other registry)" }
+        #expect(elsewhere.queued.first?.promotionTarget == nil)
         holder.release()
         let quiet = try await observer.observe { $0.pause?.phase == .executing }
         #expect(quiet.pause?.title == "Paused")
-        let other = ActivityObserver(controlRoot: registry.root + "/other") { [root = registry.root] in $0 == root }
         let foreign = try await other.observe { $0.executing.first?.title == "Paused (other registry)" }
         #expect(foreign.pause == nil)
         #expect(quiet.pause?.leases.count == LeasePolicy.standard.resources.count)

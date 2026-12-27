@@ -4,13 +4,18 @@ import Foundation
 
 // Takes leases the way AgentBuild does, and holds them until standard input closes.
 //
-// Usage: LeaseFixture <registry> <label> [--record] [--with-child] [--zero-wait <count>] [+exclusive | -shared]...
+// Usage: LeaseFixture <registry> <label> [--high] [--holding <registry>] [--record] [--with-child] [--zero-wait <count>] [+exclusive | -shared]...
 
 var arguments = Array(CommandLine.arguments.dropFirst())
 let registry = arguments.removeFirst()
 let label = arguments.removeFirst()
 let high = arguments.first == "--high"
 if high { arguments.removeFirst() }
+var outerRoot: String?
+if arguments.first == "--holding" {
+    arguments.removeFirst()
+    outerRoot = arguments.removeFirst()
+}
 let publishesRecord = arguments.first == "--record"
 if publishesRecord { arguments.removeFirst() }
 let startsChild = arguments.first == "--with-child"
@@ -77,6 +82,13 @@ if attempts > 0 {
     }
     print("failures \(failures)")
 } else {
+    var outer: LeaseSet?
+    if let outerRoot {
+        outer = try await LeaseSet.acquire(
+            resources, paths: AgentLeasePaths.open(selectedRoot: outerRoot), waitSeconds: nil, initialMetadata: metadata
+        )
+    }
+    defer { outer?.release() }
     try publish(.acquiring)
     print("ready")
     let lease = try await LeaseSet.acquire(resources, paths: paths, waitSeconds: nil, priority: high ? .high : .normal, initialMetadata: metadata)

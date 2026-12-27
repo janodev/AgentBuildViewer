@@ -2,7 +2,7 @@
 okf_version: "0.1"
 type: Architecture
 title: AgentBuild Viewer design
-description: How the viewer finds executing and queued tasks without taking part in the queue.
+description: How the viewer observes live tasks and delegates pause, resume and promotion to AgentLease.
 tags: [architecture, agentlease, macos, swiftui]
 ---
 
@@ -13,24 +13,25 @@ the app that shows them.
 
 ## Queue evidence
 
-AgentLease coordinates tasks with kernel flocks. New waiters publish locked
-schema 1 records until acquisition, cancellation or timeout. Match a process
+AgentLease coordinates tasks with kernel flocks. Waiters publish locked
+schema 2 records until acquisition, cancellation or timeout. Match a process
 with an open resource descriptor to a live record by registry, PID and
 resource digest. Probe the record with F_GETLK on the same inode on every
 observation, since a kill leaves directory timestamps unchanged. A ticket
-orders pause before high before normal, then oldest first. Older unlocked
-records provide descriptive times only and appear after ranked waits.
+orders pause before Run Next before high before normal, then oldest first.
+Rebuild all participants at the same revision. An unlocked record cannot
+confer a rank or enable an action.
 
 The order describes admission precedence. Unrelated requests and shared
 readers can proceed together, and a partial acquisition must finish. A
 stopped waiter keeps its ticket. The viewer reads SSTOP from the same
 kernel process snapshot, marks the task Stopped and puts it after runnable
 waiters until continued. A stopped holder still owns its leases. A stream of
-high requests can keep normal work waiting indefinitely. Older tools ignore
-the queue entirely. A run record, lock label or process ID alone cannot
-establish ownership. A queued pause has a live pause request. Once quiet,
-match the exclusive owner's run ID to the published pause session.
-Both views mark high waiters and distinguish Pausing from Paused.
+higher-ranked requests can keep lower ranks waiting indefinitely. A run
+record, lock label or process ID alone cannot establish ownership.
+A queued pause has a live pause request. Once quiet, match the exclusive
+owner's run ID to the published pause session.
+Both views mark Run Next and high waiters and distinguish Pausing from Paused.
 
 ## The kernel knows
 
@@ -97,7 +98,7 @@ from the one that has been running longest, and says how many more there are.
 When grouping by holder would invert queue order, show the queue together
 and name the blocker on each affected row.
 
-Nothing moves unless a task starts, ends, or gets a lease:
+Rows can move when a task starts, ends, gets a lease or changes its place in the queue.
 
 - The width of the columns depends only on that of the window. A time has one unit and
   at most three digits, and a lease name that does not fit is cut in the middle.
@@ -114,11 +115,34 @@ The app is a regular app while its window is open, and lives only in the menu ba
 otherwise. It needs no permissions, and is not sandboxed because the sandbox hides
 other processes.
 
+## Run Next
+
+Right-click a queued row in the window or menu bar panel, or use the button
+in the task details. Both views share one command launcher and disable
+repeat requests for the same wait while its command is running. A pause,
+stopped task, departed task or already promoted wait has no such action.
+
+Capture the wait UUID with the registry that supplied the live record.
+A process can hold a slot in one registry and wait on the same name in
+another. Do not select a registry by the first descriptor or use the
+pause registry by default. Check the locked record again on click. Launch
+`agentlease promote <wait-id>` with that registry as `AGENTLEASE_HOME`.
+Keep row selection tied to the process, but include the wait UUID in the
+identity of the view that owns the context menu. SwiftUI can otherwise
+retarget an open menu when a second wait replaces the first between polls.
+A new wait starts a new timer. A stale action may fail or do nothing.
+Scroll the selected task back into view if promotion moves it offscreen.
+
+The observer displays the new rank only after the waiter publishes it.
+Keep the original start time and ticket. The badge lasts for the queued
+phase, even if a later phase has the same label, process and run ID.
+A promoted partial acquisition still waits for existing owners.
+
 ## Pause controls
 
-The window and menu panel share one control. It launches the AgentLease
-executable directly with a literal pause or resume argument, disconnected
-standard streams and a working directory of /. Closing the app leaves the
+The window and menu panel share one control. All commands launch the
+AgentLease executable directly with literal arguments, disconnected
+standard streams and a working directory of `/`. Closing the app leaves the
 pause process running. The app probes the control and readiness files
 read-only through `PauseSession.activeID`. Only the pause owner can publish
 a ready session. A command in progress disables both buttons through
@@ -130,12 +154,12 @@ at its minimum width. The information icon beside Pause in both views
 says that it prevents new tasks from starting while running ones finish.
 Pause is disabled while there are no tasks. Resume never is for that reason.
 
-The control targets `AGENTLEASE_COMPILE_HOME`, then `AGENTLEASE_HOME`, then
+The pause control targets `AGENTLEASE_COMPILE_HOME`, then `AGENTLEASE_HOME`, then
 the account's default registry. An explicitly selected temporary registry
 is observable for integration testing. The executable comes from an absolute
 `PATH` entry or `~/Developer/tools`, since Finder can supply a minimal `PATH`.
 
-The window and menu controls target the same registry. A pause elsewhere
+Both pause buttons target the same registry. A pause elsewhere
 is labelled as belonging to another registry. A resume carries the observed
 session UUID in `AGENTLEASE_RESUME_SESSION` so even a delayed child cannot
 resume a newer pause. A continuously repeated action can issue a new command

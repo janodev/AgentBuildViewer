@@ -5,6 +5,7 @@ import SwiftUI
 struct TaskInspector: View {
     let task: AgentTask
     let activity: Activity
+    let control: LeaseControl
     @AppStorage("showsTechnicalDetails") private var showsTechnicalDetails = false
 
     var body: some View {
@@ -38,6 +39,14 @@ struct TaskInspector: View {
                 Text("No longer listed").foregroundStyle(.supporting)
             } else if task.phase == .ended {
                 Text("Ended, lease still held").foregroundStyle(.supporting)
+            } else if let target = task.promotionTarget {
+                RunNextButton(target: target, control: control)
+                    .id(target)
+                    .labelStyle(.titleAndIcon)
+                    .padding(.top, 4)
+            } else if task.isPromoted {
+                Label("Run Next", systemImage: "arrow.up.to.line")
+                    .foregroundStyle(.supporting)
             }
         }
     }
@@ -49,7 +58,14 @@ struct TaskInspector: View {
             }
             Fact("Process", String(task.pid))
             if let runID = task.runID { Fact("Run", runID) }
-            Fact("Registry", Set(task.leases.map(\.id.registry)).sorted().map(abbreviated).joined(separator: "\n"))
+            let registries = Set(task.leases.map(\.id.registry))
+            if let id = task.wait?.id {
+                Fact("Wait ID", id, isCode: true)
+                if registries.count > 1, let registry = task.waitRegistry {
+                    Fact("Wait registry", abbreviated(registry))
+                }
+            }
+            Fact("Registry", registries.sorted().map(abbreviated).joined(separator: "\n"))
         }
     }
 

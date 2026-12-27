@@ -6,7 +6,7 @@ import Foundation
 /// Most tasks leave a timestamp that says so. The rest, such as an adapter waiting for its first
 /// lease, are only as precise as the moment they were first seen.
 struct PhaseTimeline {
-    private var phases: [ProcessIdentity: (phase: AgentTask.Phase, start: PhaseStart)] = [:]
+    private var phases: [ProcessIdentity: (phase: AgentTask.Phase, waitID: String?, start: PhaseStart)] = [:]
     private var lastObservation: Date?
 
     /// The task that `pid` was running at the last observation.
@@ -18,9 +18,13 @@ struct PhaseTimeline {
 
     /// - Parameter evidence: What the registry says about when the phase began.
     mutating func start(
-        of task: ProcessIdentity, phase: AgentTask.Phase, evidence: PhaseStart?, now: Date
+        of task: ProcessIdentity, phase: AgentTask.Phase, waitID: String? = nil, evidence: PhaseStart?, now: Date
     ) -> PhaseStart {
-        if let known = phases[task], known.phase == phase { return known.start }
+        // A task can finish one wait and enter another between polls.
+        // Promotion keeps the UUID. Missing evidence alone cannot reset the clock.
+        if let known = phases[task], known.phase == phase, waitID == nil || waitID == known.waitID {
+            return known.start
+        }
         let start: PhaseStart
         if let evidence, evidence.isExact || lastObservation == nil {
             // After a change of phase, anything older than the last observation describes the earlier one.
@@ -30,7 +34,7 @@ struct PhaseTimeline {
             // It began since the last observation, if there was one.
             start = PhaseStart(date: now, isExact: lastObservation != nil)
         }
-        phases[task] = (phase, start)
+        phases[task] = (phase, waitID, start)
         return start
     }
 

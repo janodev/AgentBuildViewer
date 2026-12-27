@@ -9,7 +9,7 @@ struct AgentBuildViewerApp: App {
 
     var body: some Scene {
         Window("AgentBuild Viewer", id: ViewerWindow.id) {
-            ViewerWindow(activity: monitor.activity, selection: $selection, showsOrigin: showsWorktrees, pause: monitor.pause)
+            ViewerWindow(activity: monitor.activity, selection: $selection, showsOrigin: showsWorktrees, control: monitor.control)
         }
         .defaultSize(width: 460, height: 360)
         .windowResizability(.contentSize)
@@ -20,7 +20,7 @@ struct AgentBuildViewerApp: App {
         }
 
         MenuBarExtra {
-            MenuPanel(activity: monitor.activity ?? .idle, selection: $selection, showsOrigin: showsWorktrees, pause: monitor.pause)
+            MenuPanel(activity: monitor.activity ?? .idle, selection: $selection, showsOrigin: showsWorktrees, control: monitor.control)
         } label: {
             MenuBarLabel(activity: monitor.activity ?? .idle)
         }

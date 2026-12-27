@@ -48,14 +48,15 @@ struct WaitRecordIndex {
         .map(\.startedAt).max()
     }
 
-    /// Legacy files can describe a start time but never confer rank. A kill
-    /// leaves directory timestamps unchanged, so recheck the kernel each poll.
+    /// A kill leaves directory timestamps unchanged. A promotion changes rank
+    /// under the same name. Recheck the live record on every poll.
     func liveWait(for process: ProcessIdentity, digests: Set<String>) -> WaitRecord? {
         entries.compactMap { name, entry -> WaitRecord? in
             guard let entry, entry.hasTicket, entry.pid == process.pid,
                   !entry.digests.isDisjoint(with: digests),
                   let live = WaitRecord.live(at: directory + "/" + name),
-                  live.coordinatorPID == process.pid else { return nil }
+                  live.coordinatorPID == process.pid, let current = live.current,
+                  digests.contains(current.resource.lockDigest) else { return nil }
             return live
         }.min { $0.precedes($1) }
     }
@@ -63,6 +64,7 @@ struct WaitRecordIndex {
     private func read(_ name: String) -> Entry? {
         guard let data = FileManager.default.contents(atPath: "\(directory)/\(name)"),
               let record = try? JSONDecoder().decode(WaitRecord.self, from: data),
+              record.schemaVersion == WaitRecord.currentSchemaVersion,
               let startedAt = RunRecordIndex.date(record.startedAt) else { return nil }
         return Entry(
             pid: record.coordinatorPID,

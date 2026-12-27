@@ -29,7 +29,7 @@ struct MenuPanel: View {
     let activity: Activity
     @Binding var selection: AgentTask.ID?
     let showsOrigin: Bool
-    let pause: PauseControl
+    let control: LeaseControl
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @State private var tasksHeight: CGFloat = 0
@@ -47,7 +47,7 @@ struct MenuPanel: View {
             HStack {
                 Button("Open Window") { showWindow() }
                 Spacer()
-                PauseButton(control: pause, hasTasks: !activity.isIdle)
+                PauseButton(control: control, hasTasks: !activity.isIdle)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }
@@ -71,7 +71,9 @@ struct MenuPanel: View {
                     .foregroundStyle(.supporting)
                     .padding(.vertical, 4)
             }
-            TaskRows(activity: activity, width: Self.width - 2 * Self.margin, showsOrigin: showsOrigin) { task, row in
+            TaskRows(
+                activity: activity, width: Self.width - 2 * Self.margin, showsOrigin: showsOrigin, control: control
+            ) { task, row in
                 TaskButton(row: row) {
                     selection = task.id
                     showWindow()

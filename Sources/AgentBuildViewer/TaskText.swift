@@ -16,7 +16,8 @@ extension Activity {
     func spokenDescription(of task: AgentTask) -> String {
         var parts = [task.name, task.phase.label]
         if task.isStopped { parts.append("stopped") }
-        if task.isHighPriority { parts.append("high priority") }
+        if task.isPromoted { parts.append("Run Next") }
+        else if task.isHighPriority { parts.append("high priority") }
         let held = task.leases.filter(\.isHeld).names.listed
         switch task.phase {
         case .ended: parts.append("\(held) still held by \(task.executable)")
