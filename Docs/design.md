@@ -126,12 +126,8 @@ acknowledgement and the double-click interval. A stale action for another
 session is ignored.
 
 Keep the two controls below the table in the window so they remain visible
-at its minimum width. The information button beside Pause in both views
-explains that only rebuilt tools and adapters honor priority and yield to a
-pending pause. Older versions silently ignore even invalid
-`AGENTLEASE_PRIORITY` values. Continuous arrivals from older tools can keep
-a pause or performance test waiting indefinitely.
-A quiet pause holds kernel locks that still exclude older clients.
+at its minimum width. The information icon beside Pause in both views
+says that it prevents new tasks from starting while running ones finish.
 
 The control targets `AGENTLEASE_COMPILE_HOME`, then `AGENTLEASE_HOME`, then
 the account's default registry. An explicitly selected temporary registry

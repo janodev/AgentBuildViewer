@@ -94,13 +94,9 @@ final class PauseControl {
 struct PauseButton: View {
     let control: PauseControl
 
-    @State private var showsCompatibility = false
+    @State private var showsExplanation = false
 
-    private static let compatibility = """
-        Only rebuilt tools and adapters honor priority and yield to a pending pause. Older versions silently ignore \
-        AGENTLEASE_PRIORITY, even if its value is invalid. If older jobs keep starting, a pause or performance test \
-        can wait indefinitely. Once paused, the locks block older jobs too.
-        """
+    private static let explanation = "Pause prevents new tasks from starting. Tasks that are already running will finish."
 
     var body: some View {
         let session = control.session
@@ -111,26 +107,24 @@ struct PauseButton: View {
             .labelStyle(.titleAndIcon)
             .accessibilityLabel(session == nil ? "Pause" : "Resume")
             .disabled(control.pending)
-            .help(session == nil ? "Wait for running work to finish and pause new work" : "Cancel the pause and allow new work")
+            .help(session == nil ? "Prevent new tasks from starting" : "Let new tasks start again")
 
-            Button("Rebuilt tools only", systemImage: "info.circle") {
-                showsCompatibility = true
+            Button("About Pause", systemImage: "info.circle") {
+                showsExplanation = true
             }
-            .labelStyle(.titleAndIcon)
+            .labelStyle(.iconOnly)
             .font(.callout)
             .buttonStyle(.plain)
             .foregroundStyle(.supporting)
-            .accessibilityLabel("Rebuilt tools only")
-            .help(Self.compatibility)
-            .accessibilityHint(Self.compatibility)
-            .popover(isPresented: $showsCompatibility) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Pause and priority").font(.headline)
-                    Text(Self.compatibility).fixedSize(horizontal: false, vertical: true)
-                }
-                .foregroundStyle(Color.primary)
-                .frame(width: 285)
-                .padding()
+            .accessibilityLabel("About Pause")
+            .help(Self.explanation)
+            .accessibilityHint(Self.explanation)
+            .popover(isPresented: $showsExplanation) {
+                Text(Self.explanation)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Color.primary)
+                    .frame(width: 285, alignment: .leading)
+                    .padding()
             }
         }
         .alert("AgentLease", isPresented: Binding(

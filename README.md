@@ -47,12 +47,6 @@ and block new policy work. **Resume** cancels a pending pause or ends a
 completed one. Quitting the viewer leaves the pause in place. You can also
 run `agentlease resume` in the same registry from Terminal.
 
-**Only rebuilt tools and adapters yield to a pause or honor priority.** Older
-versions silently ignore `AGENTLEASE_PRIORITY`, even an invalid value.
-A stream of older clients can keep a pause or a performance test waiting
-indefinitely. All versions still respect held kernel locks. Use the information
-button beside **Pause** in either view for this warning.
-
 Install a version of AgentLease with pause and resume support before running
 the viewer. It looks on PATH and in ~/Developer/tools. The buttons target
 AGENTLEASE_COMPILE_HOME, then AGENTLEASE_HOME, then the default ~/.agentlease.
