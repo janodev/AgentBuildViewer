@@ -77,7 +77,7 @@ public struct AgentTask: Equatable, Identifiable, Sendable {
     public let hasEnded: Bool
     public let wait: WaitRecord?
     public let isPause: Bool
-    public var isHighPriority: Bool { !isPause && wait?.priority == .high }
+    public var isHighPriority: Bool { wait?.isPause != true && wait?.priority == .high }
 
     public init(
         id: ProcessIdentity, title: String, pid: pid_t, executable: String, command: String, directory: String?,

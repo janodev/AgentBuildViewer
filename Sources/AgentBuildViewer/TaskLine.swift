@@ -72,6 +72,7 @@ extension Activity {
         // Tasks that wait for each other hang from nothing.
         if let first = holders.first { return "behind \(first.name)" }
         // Courtesy can leave a resource free while a task waits.
+        if task.wait?.current?.mode == .shared && lease.mode == .shared { return nil }
         return lease.mode == nil ? nil : "holder unknown"
     }
 }

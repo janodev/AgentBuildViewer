@@ -15,6 +15,7 @@ public actor ActivityObserver {
     /// this has left something behind.
     private static let shutdownTime: TimeInterval = 5
 
+    private let controlRoot: String?
     private let isWatched: @Sendable (_ registry: String) -> Bool
     /// When each coordinator that left something behind was first missed.
     private var departures: [ProcessIdentity: PhaseStart] = [:]
@@ -25,7 +26,8 @@ public actor ActivityObserver {
     private var timeline = PhaseTimeline()
     private var waits: [String: WaitRecordIndex] = [:]
 
-    public init(watching isWatched: @escaping @Sendable (_ registry: String) -> Bool) {
+    public init(controlRoot: String? = nil, watching isWatched: @escaping @Sendable (_ registry: String) -> Bool) {
+        self.controlRoot = controlRoot
         self.isWatched = isWatched
     }
 
@@ -98,6 +100,9 @@ public actor ActivityObserver {
             }
             return PauseSession.activeID(stateRoot: lock.registry) == owner.runID
         }
+        let localPause = isPause && (controlRoot == nil || claim.held.union(claim.waiting).contains { $0.registry == controlRoot })
+        let phase = claim.waiting.isEmpty ? "Paused" : "Pausing"
+        let pauseTitle = localPause ? phase : phase + " (other registry)"
         let arguments = CommandText.requested(Kernel.arguments(of: process.pid))
         let directory = record?.record.workingDirectory ?? Kernel.workingDirectory(of: process.pid)
         let project = directory.flatMap(project(at:))
@@ -107,14 +112,14 @@ public actor ActivityObserver {
         return Draft(
             pid: process.pid,
             claim: claim,
-            title: isPause ? (claim.waiting.isEmpty ? "Paused" : "Pausing") : CommandText.title(arguments, label: label, project: project?.name),
+            title: isPause ? pauseTitle : CommandText.title(arguments, label: label, project: project?.name),
             arguments: arguments,
             directory: directory,
             project: isPause ? nil : project,
             record: record,
             waitingSince: waitingSince,
             wait: wait,
-            isPause: isPause,
+            isPause: localPause,
             departedCoordinator: coordinators.first { $0 != process.pid && Kernel.process($0) == nil }
         )
     }
@@ -124,12 +129,14 @@ public actor ActivityObserver {
         holders: [LockID: [ProcessIdentity]], now: Date
     ) -> AgentTask {
         let leases = draft.claim.held.union(draft.claim.waiting).map { lock in
-            Lease(
+            let requested = draft.wait?.resourceLeases.first { $0.resource.value == names[lock.digest] }
+            let compatible = requested?.mode == .shared && locks[lock]?.mode == .shared
+            return Lease(
                 id: lock,
                 name: names[lock.digest],
                 isHeld: draft.claim.held.contains(lock),
                 mode: locks[lock]?.mode,
-                holders: (holders[lock] ?? []).filter { $0 != id }.sorted { ($0.startedAt, $0.pid) < ($1.startedAt, $1.pid) }
+                holders: compatible ? [] : (holders[lock] ?? []).filter { $0 != id }.sorted { ($0.startedAt, $0.pid) < ($1.startedAt, $1.pid) }
             )
         }
         let departure = departures[id].flatMap { now.timeIntervalSince($0.date) < Self.shutdownTime ? nil : $0 }

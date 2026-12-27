@@ -16,6 +16,23 @@ struct ActivityObserverTests {
         observer = ActivityObserver { [root = registry.root] in $0 == root }
     }
 
+    @Test func aSharedReaderThatGivesWayDoesNotBlameACompatibleReader() async throws {
+        let reader = try LeaseFixture(registry, "Reader", "-host:test")
+        _ = try await reader.line("acquired")
+        let writer = try LeaseFixture(registry, "Writer", "--high", "+host:test")
+        _ = try await observer.observe { $0.queued.first?.isHighPriority == true }
+        let peer = try LeaseFixture(registry, "Peer", "-host:test")
+        _ = try await peer.line("ready")
+        let activity = try await observer.observe { $0.queued.compactMap(\.wait).count == 2 }
+        #expect(activity.queued.map(\.title) == ["Writer", "Peer"])
+        #expect(activity.queued.first?.blockingLease?.holders.count == 1)
+        #expect(activity.queued.last?.blockingLease?.holders.isEmpty == true)
+        reader.release()
+        _ = try await writer.line("acquired")
+        writer.release()
+        _ = try await peer.line("acquired")
+    }
+
     @Test func rankComesFromTheLockedWaitRecordAndMatchesTheNextOwner() async throws {
         let holder = try LeaseFixture(registry, "Holder", "+test:a")
         _ = try await holder.line("acquired")
@@ -54,6 +71,9 @@ struct ActivityObserverTests {
         holder.release()
         let quiet = try await observer.observe { $0.pause?.phase == .executing }
         #expect(quiet.pause?.title == "Paused")
+        let other = ActivityObserver(controlRoot: registry.root + "/other") { [root = registry.root] in $0 == root }
+        let foreign = try await other.observe { $0.executing.first?.title == "Paused (other registry)" }
+        #expect(foreign.pause == nil)
         #expect(quiet.pause?.leases.count == LeasePolicy.standard.resources.count)
         process.terminate()
         _ = try await observer.observe { $0.isIdle }
