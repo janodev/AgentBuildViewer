@@ -1,5 +1,6 @@
 import AgentLeaseCore
 import Darwin
+import Dispatch
 import Foundation
 @testable import LeaseActivity
 import Testing
@@ -46,6 +47,7 @@ final class TestRegistry: Sendable {
 /// A separate process that takes real leases and keeps them until it is released.
 final class LeaseFixture {
     private let process = Process()
+    private let exited = DispatchSemaphore(value: 0)
     private let input = Pipe()
     private var lines: AsyncLineSequence<FileHandle.AsyncBytes>.AsyncIterator
     var pid: pid_t { process.processIdentifier }
@@ -58,12 +60,17 @@ final class LeaseFixture {
         process.arguments = [registry.root, label] + arguments
         process.standardInput = input
         process.standardOutput = output
+        // Register before launch so even a fast exit wakes teardown. Pumping a
+        // worker thread's run loop in waitUntilExit can miss that notification.
+        process.terminationHandler = { [exited] _ in exited.signal() }
         try process.run()
     }
 
     deinit {
         release()
-        process.waitUntilExit()
+        if exited.wait(timeout: .now() + 5) == .timedOut {
+            Issue.record("Lease fixture \(pid) did not finish after stdin closed")
+        }
     }
 
     /// Waits for the fixture to print a line that starts with `prefix`.

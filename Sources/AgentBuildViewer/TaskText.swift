@@ -15,6 +15,7 @@ extension Activity {
     /// What a line of the table says, including by its place, for someone who cannot see it.
     func spokenDescription(of task: AgentTask) -> String {
         var parts = [task.name, task.phase.label]
+        if task.isStopped { parts.append("stopped") }
         if task.isHighPriority { parts.append("high priority") }
         let held = task.leases.filter(\.isHeld).names.listed
         switch task.phase {

@@ -44,7 +44,7 @@ struct DescriptionTests {
         ("host:compile", "host:compile"),
         ("example:cache:/Users/me/Example/DerivedData", "example:cache"),
         ("build-slot:16777234:8123:slot-6d0460e349a702bee95713a895198f7f", "build-slot"),
-        ("device:ios:00008027-000D05610130402E", "device:ios"),
+        ("device:ios:00000000-0000000000000000", "device:ios"),
         ("/only/a/path", "/only/a/path")
     ])
     func shortResourceNamesKeepOnlyTheReadableStart(name: String, short: String) {

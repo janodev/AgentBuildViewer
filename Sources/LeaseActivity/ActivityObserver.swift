@@ -46,8 +46,9 @@ public actor ActivityObserver {
 
         var drafts: [ProcessIdentity: Draft] = [:]
         for (pid, claim) in claims.sorted(by: { $0.key < $1.key }) {
-            guard let process = processes[pid]?.identity else { continue }
-            let draft = draft(process, claim: claim, locks: locks)
+            guard let node = processes[pid] else { continue }
+            let process = node.identity
+            let draft = draft(node, claim: claim, locks: locks)
             var id = process
             // What is left of a build is still the same task. If several processes are left, with
             // different leases, only one of them can take its place.
@@ -81,11 +82,13 @@ public actor ActivityObserver {
         let waitingSince: Date?
         let wait: WaitRecord?
         let isPause: Bool
+        let isStopped: Bool
         /// The process that took the leases, if it is gone and `pid` is something it started.
         let departedCoordinator: pid_t?
     }
 
-    private func draft(_ process: ProcessIdentity, claim: Claim, locks: [LockID: LockObservation]) -> Draft {
+    private func draft(_ node: ProcessNode, claim: Claim, locks: [LockID: LockObservation]) -> Draft {
+        let process = node.identity
         let digests = Set(claim.held.union(claim.waiting).map(\.digest))
         let record = Set(claim.held.union(claim.waiting).map(\.registry)).lazy
             .compactMap { self.records[$0]?.entry(for: process, digests: digests) }.first
@@ -120,6 +123,7 @@ public actor ActivityObserver {
             waitingSince: waitingSince,
             wait: wait,
             isPause: localPause,
+            isStopped: node.isStopped,
             departedCoordinator: coordinators.first { $0 != process.pid && Kernel.process($0) == nil }
         )
     }
@@ -153,7 +157,8 @@ public actor ActivityObserver {
             runID: draft.record?.record.runID,
             hasEnded: departure != nil,
             wait: draft.wait,
-            isPause: draft.isPause
+            isPause: draft.isPause,
+            isStopped: draft.isStopped
         )
     }
 

@@ -14,6 +14,8 @@ public struct Activity: Equatable, Sendable {
     public var executing: [AgentTask] { tasks.filter { $0.phase == .executing } }
     public var queued: [AgentTask] {
         tasks.filter { $0.phase == .queued }.sorted { lhs, rhs in
+            // A stopped coordinator keeps its ticket, but cannot take a turn until continued.
+            if lhs.isStopped != rhs.isStopped { return !lhs.isStopped }
             guard let left = lhs.wait else { return false }
             guard let right = rhs.wait else { return true }
             return left.precedes(right)
@@ -77,12 +79,13 @@ public struct AgentTask: Equatable, Identifiable, Sendable {
     public let hasEnded: Bool
     public let wait: WaitRecord?
     public let isPause: Bool
+    public let isStopped: Bool
     public var isHighPriority: Bool { wait?.isPause != true && wait?.priority == .high }
 
     public init(
         id: ProcessIdentity, title: String, pid: pid_t, executable: String, command: String, directory: String?,
         project: Project?, phaseStart: PhaseStart, leases: [Lease], runID: String?, hasEnded: Bool,
-        wait: WaitRecord? = nil, isPause: Bool = false
+        wait: WaitRecord? = nil, isPause: Bool = false, isStopped: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -97,6 +100,7 @@ public struct AgentTask: Equatable, Identifiable, Sendable {
         self.hasEnded = hasEnded
         self.wait = wait
         self.isPause = isPause
+        self.isStopped = isStopped
     }
 
     /// A task with anything left to wait for is queued, even if it already holds other leases.

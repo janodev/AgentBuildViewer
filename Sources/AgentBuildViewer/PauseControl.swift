@@ -94,14 +94,45 @@ final class PauseControl {
 struct PauseButton: View {
     let control: PauseControl
 
+    @State private var showsCompatibility = false
+
+    private static let compatibility = """
+        Only rebuilt tools and adapters honor priority and yield to a pending pause. Older versions silently ignore \
+        AGENTLEASE_PRIORITY, even if its value is invalid. If older jobs keep starting, a pause or performance test \
+        can wait indefinitely. Once paused, the locks block older jobs too.
+        """
+
     var body: some View {
         let session = control.session
-        Button(session == nil ? "Pause" : "Resume", systemImage: session == nil ? "pause.fill" : "play.fill") {
-            control.perform(expected: session)
+        HStack(spacing: 12) {
+            Button(session == nil ? "Pause" : "Resume", systemImage: session == nil ? "pause.fill" : "play.fill") {
+                control.perform(expected: session)
+            }
+            .labelStyle(.titleAndIcon)
+            .accessibilityLabel(session == nil ? "Pause" : "Resume")
+            .disabled(control.pending)
+            .help(session == nil ? "Wait for running work to finish and pause new work" : "Cancel the pause and allow new work")
+
+            Button("Rebuilt tools only", systemImage: "info.circle") {
+                showsCompatibility = true
+            }
+            .labelStyle(.titleAndIcon)
+            .font(.callout)
+            .buttonStyle(.plain)
+            .foregroundStyle(.supporting)
+            .accessibilityLabel("Rebuilt tools only")
+            .help(Self.compatibility)
+            .accessibilityHint(Self.compatibility)
+            .popover(isPresented: $showsCompatibility) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Pause and priority").font(.headline)
+                    Text(Self.compatibility).fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(Color.primary)
+                .frame(width: 285)
+                .padding()
+            }
         }
-        .labelStyle(.titleAndIcon)
-        .disabled(control.pending)
-        .help(session == nil ? "Wait for running work to finish and pause new work" : "Cancel the pause and allow new work")
         .alert("AgentLease", isPresented: Binding(
             get: { control.error != nil }, set: { if !$0 { control.error = nil } }
         )) {

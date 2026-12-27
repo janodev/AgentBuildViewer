@@ -22,10 +22,21 @@ struct ViewerWindow: View {
     var body: some View {
         // Not an inspector: that one animates, reports back late, and does not keep the table's width.
         HStack(spacing: 0) {
-            table
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
-                // The window grows and shrinks with the details, and the table stays as it is.
-                .frame(minWidth: showsDetails ? tableWidth : 380, maxWidth: isResizable && !showsDetails ? TaskColumns.maxRowWidth + Self.margins : tableWidth)
+            VStack(spacing: 0) {
+                table
+                Divider()
+                // In the toolbar these controls overflow at the default window width.
+                PauseButton(control: pause)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Self.margins / 2)
+                    .padding(.vertical, 9)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
+            // The window grows and shrinks with the details, and the table stays as it is.
+            .frame(
+                minWidth: showsDetails ? tableWidth : 380,
+                maxWidth: isResizable && !showsDetails ? TaskColumns.maxRowWidth + Self.margins : tableWidth
+            )
             if showsDetails {
                 Divider()
                 details.frame(minWidth: 320, maxWidth: .infinity)
@@ -33,7 +44,6 @@ struct ViewerWindow: View {
         }
         .frame(minHeight: 240, maxHeight: .infinity)
         .toolbar {
-            PauseButton(control: pause)
             Button("Details", systemImage: "sidebar.trailing") { selection = showsDetails ? nil : activity?.lines.first?.id }
                 .keyboardShortcut("i", modifiers: [.command, .option])
                 .help(showsDetails ? "Hide details" : "Show details")

@@ -37,6 +37,7 @@ struct LockReference: Hashable, Sendable {
 struct ProcessNode: Hashable, Sendable {
     let identity: ProcessIdentity
     let parent: pid_t
+    var isStopped = false
 }
 
 /// Read-only queries. Nothing here takes a lock, signals a process, or writes to a registry.
@@ -88,7 +89,8 @@ enum Kernel {
         let startedAt = Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000
         return ProcessNode(
             identity: ProcessIdentity(pid: pid, startedAt: Date(timeIntervalSince1970: startedAt)),
-            parent: pid_t(info.pbi_ppid)
+            parent: pid_t(info.pbi_ppid),
+            isStopped: info.pbi_status == 4  // SSTOP
         )
     }
 

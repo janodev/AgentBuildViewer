@@ -33,6 +33,32 @@ struct ActivityObserverTests {
         _ = try await peer.line("acquired")
     }
 
+    @Test func aStoppedWaiterKeepsItsTicketButOthersCanPassIt() async throws {
+        let holder = try LeaseFixture(registry, "Holder", "+test:a")
+        _ = try await holder.line("acquired")
+        let high = try LeaseFixture(registry, "Important", "--high", "+test:a")
+        _ = try await observer.observe { $0.queued.first?.isHighPriority == true }
+        let peer = try LeaseFixture(registry, "Peer", "+test:a")
+        defer {
+            _ = Darwin.kill(high.pid, SIGCONT)
+            holder.release()
+            high.release()
+            peer.release()
+        }
+        let initial = try await observer.observe { $0.queued.compactMap(\.wait).count == 2 }
+        let ticket = try #require(initial.queued.first?.wait?.ticket)
+        #expect(initial.queued.map(\.title) == ["Important", "Peer"])
+        try #require(Darwin.kill(high.pid, SIGSTOP) == 0)
+        let stopped = try await observer.observe { $0.queued.first?.title == "Peer" }
+        #expect(stopped.queued.map(\.title) == ["Peer", "Important"])
+        #expect(stopped.queued.last?.isHighPriority == true)
+        #expect(stopped.queued.last?.isStopped == true)
+        try #require(Darwin.kill(high.pid, SIGCONT) == 0)
+        let continued = try await observer.observe { $0.queued.first?.title == "Important" }
+        #expect(continued.queued.first?.wait?.ticket == ticket)
+        #expect(continued.queued.first?.isStopped == false)
+    }
+
     @Test func rankComesFromTheLockedWaitRecordAndMatchesTheNextOwner() async throws {
         let holder = try LeaseFixture(registry, "Holder", "+test:a")
         _ = try await holder.line("acquired")

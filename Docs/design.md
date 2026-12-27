@@ -22,10 +22,14 @@ orders pause before high before normal, then oldest first. Older unlocked
 records provide descriptive times only and appear after ranked waits.
 
 The order describes admission precedence. Unrelated requests and shared
-readers can proceed together, a partial acquisition must finish, and an
-older tool may jump ahead. A run record, lock label or process ID alone
-cannot establish ownership. A queued pause has a live pause request. Once
-quiet, match the exclusive owner's run ID to the locked pause control file.
+readers can proceed together, and a partial acquisition must finish. A
+stopped waiter keeps its ticket. The viewer reads SSTOP from the same
+kernel process snapshot, marks the task Stopped and puts it after runnable
+waiters until continued. A stopped holder still owns its leases. A stream of
+high requests can keep normal work waiting indefinitely. Older tools ignore
+the queue entirely. A run record, lock label or process ID alone cannot
+establish ownership. A queued pause has a live pause request. Once quiet,
+match the exclusive owner's run ID to the published pause session.
 Both views mark high waiters and distinguish Pausing from Paused.
 
 ## The kernel knows
@@ -115,17 +119,27 @@ other processes.
 The window and menu panel share one control. It launches the AgentLease
 executable directly with a literal pause or resume argument, disconnected
 standard streams and a working directory of /. Closing the app leaves the
-pause process running. The app probes the control file read-only. A command
-in progress disables both buttons through acknowledgement and the double
-click interval. A stale action for another session is ignored.
+pause process running. The app probes the control and readiness files
+read-only through `PauseSession.activeID`. Only the pause owner can publish
+a ready session. A command in progress disables both buttons through
+acknowledgement and the double-click interval. A stale action for another
+session is ignored.
 
-The control targets AGENTLEASE_COMPILE_HOME, then AGENTLEASE_HOME, then
+Keep the two controls below the table in the window so they remain visible
+at its minimum width. The information button beside Pause in both views
+explains that only rebuilt tools and adapters honor priority and yield to a
+pending pause. Older versions silently ignore even invalid
+`AGENTLEASE_PRIORITY` values. Continuous arrivals from older tools can keep
+a pause or performance test waiting indefinitely.
+A quiet pause holds kernel locks that still exclude older clients.
+
+The control targets `AGENTLEASE_COMPILE_HOME`, then `AGENTLEASE_HOME`, then
 the account's default registry. An explicitly selected temporary registry
 is observable for integration testing. The executable comes from an absolute
-PATH entry or ~/Developer/tools, since Finder can supply a minimal PATH.
+`PATH` entry or `~/Developer/tools`, since Finder can supply a minimal `PATH`.
 
-The toolbar and menu reflect only their selected registry. A pause elsewhere
+The window and menu controls target the same registry. A pause elsewhere
 is labelled as belonging to another registry. A resume carries the observed
-session UUID in AGENTLEASE_RESUME_SESSION so even a delayed child cannot
+session UUID in `AGENTLEASE_RESUME_SESSION` so even a delayed child cannot
 resume a newer pause. A continuously repeated action can issue a new command
 once the button becomes active again.

@@ -1,12 +1,12 @@
 {
-  "originHash" : "8752371e09863cf926365e76b354914a3b51a70e1e37be079839f76d22a7be91",
+  "originHash" : "9b73cbdcc21c46135f9bc7784055f71466acb60ab682b7018a10b4982f347299",
   "pins" : [
     {
       "identity" : "agentlease",
       "kind" : "remoteSourceControl",
       "location" : "git@github.com:janodev/agentlease.git",
       "state" : {
-        "revision" : "a67ee93c6b98f9650765b413c73ec87134754051"
+        "revision" : "b9faac86cfd6f5a50edbb536736a9a78959a70bb"
       }
     },
     {

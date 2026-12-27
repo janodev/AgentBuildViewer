@@ -73,7 +73,8 @@ struct TaskRow: View {
 
     /// One text, so that the title is the last part to be cut.
     private var name: Text {
-        let title = Text(task.title).fontWeight(task.phase == .queued ? .regular : .semibold)
+        let title = Text(task.isStopped ? "Stopped · \(task.title)" : task.title)
+            .fontWeight(task.phase == .queued ? .regular : .semibold)
         let rest = [showsOrigin && columns.origin == nil ? task.origin : nil, line.note].compactMap(\.self)
         return rest.isEmpty ? title : Text("\(title)  \(Text(rest.joined(separator: "  ")).foregroundStyle(.supporting))")
     }
