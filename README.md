@@ -1,10 +1,24 @@
 # AgentBuild Viewer
 
-Shows which [AgentBuild](https://github.com/janodev/agentbuild) and
-[AgentLease](https://github.com/janodev/agentlease) tasks are executing on this
-Mac, and which ones wait for them.
+**See what your coding agents are building, and which ones are waiting.**
 
-![Window showing a Run Next build ahead of a high-priority performance test](Docs/window.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Docs/window.png">
+  <img src="Docs/window-light.png" width="720" alt="Window with 4 tasks executing and 6 queued. Four tasks wait behind a build, two of them marked Run Next and High, and two UI tests wait for a simulator.">
+</picture>
+
+Green is executing. The others wait below the task that is in their way. It
+shows the tasks of [AgentBuild](https://github.com/janodev/agentbuild) and
+[AgentLease](https://github.com/janodev/agentlease), in a window and in the menu
+bar.
+
+- **Run Next.** Move a waiting task to the front.
+- **Pause.** Stop new work from starting, and resume it later.
+- **Only observes.** Watching the queue never delays a build.
+
+[Install](#install) · [Pause and resume](#pause-and-resume)
+
+## Reading the queue
 
 Right-click a waiting task in the window or menu bar panel and choose
 **Run Next**. You can also select the task and use the button in its details.
